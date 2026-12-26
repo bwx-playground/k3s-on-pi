@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-# Runs the playbook on a temporary Debian 13 virtual machine, then deletes the machine. Needs Lima.
+# Runs the playbook, a backup and a restore on a temporary Debian 13 virtual machine, then deletes the machine. Needs Lima and age.
 #
 #   make test-vm
 #   KEEP_VM=1 make test-vm   # keep the machine afterwards, to look around in it
@@ -17,6 +17,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 vm=k3s-test
 config="${HOME}/.lima/${vm}/ssh.config"
 log="$(mktemp)"
+work="$(mktemp -d)"
 created=
 
 step() { printf '\n=== %s\n' "$*"; }
@@ -40,10 +41,27 @@ expect_refusal() {
   expect_changed 0
 }
 
+# A copy of the scripts, with an inventory and an ssh that lead to the virtual machine.
+script() { PATH="${work}/bin:${PATH}" "${work}/scripts/$1" "${@:2}"; }
+kube() { in_vm "sudo k3s kubectl -n backup-test $*"; }
+
+# What is in the volume, and which of the two test objects exist.
+expect_state() {
+  local marker="" objects
+  for _ in {1..40}; do
+    marker="$(kube exec deploy/app -- cat /data/marker 2> /dev/null)" && break
+    sleep 5
+  done
+  [[ "${marker}" == "$1" ]] || fail "expected '$1' in the volume, but found '${marker}'"
+  objects="$(kube get secret,configmap -o name | grep /test- || true)"
+  [[ "${objects}" == "$2" ]] || fail "expected only $2, but found: ${objects}"
+  echo "As expected: '$1' in the volume, and $2"
+}
+
 cleanup() {
   local status=$?
   trap - EXIT
-  rm -f "${log}"
+  rm -rf "${log}" "${work}"
   if [[ -n "${created}" ]]; then
     if [[ ${status} -ne 0 ]]; then
       step "The last k3s log lines"
@@ -60,6 +78,7 @@ cleanup() {
 trap cleanup EXIT
 
 command -v limactl > /dev/null || fail "install Lima first: https://lima-vm.io"
+command -v age-keygen > /dev/null || fail "install age first: https://age-encryption.org"
 if grep -qx "${vm}" <<< "$(limactl list --quiet 2> /dev/null)"; then
   fail "a virtual machine named ${vm} already exists. Delete it with: limactl delete --force ${vm}"
 fi
@@ -68,6 +87,7 @@ step "Create the virtual machine"
 created=1
 # --plain leaves out the folders shared from this computer.
 limactl start --tty=false --name="${vm}" --cpus=2 --memory=2 --disk=10 --plain template:debian-13
+vm_hostname="$(in_vm hostname)"
 in_vm 'set -e
   echo "console=tty1 rootwait" | sudo tee /root/cmdline.txt > /dev/null
   sudo dd if=/dev/zero of=/swapfile bs=1M count=64 status=none
@@ -107,6 +127,57 @@ before="$(in_vm systemctl show k3s -p MainPID)"
 playbook -e k3s_disable=traefik,servicelb,metrics-server
 [[ "$(in_vm systemctl show k3s -p MainPID)" != "${before}" ]] || fail "expected k3s to restart"
 playbook > /dev/null
+
+step "Back up while k3s runs"
+mkdir "${work}/ansible" "${work}/bin"
+cp -R scripts "${work}/"
+printf '#!/bin/sh\nexec /usr/bin/ssh -F "%s" -o ControlPath=none "$@"\n' "${config}" > "${work}/bin/ssh"
+chmod +x "${work}/bin/ssh"
+age-keygen -o "${work}/key" 2> /dev/null
+age-keygen -o "${work}/wrong-key" 2> /dev/null
+printf '%s\n' "pi_host=lima-${vm}" "pi_user=$(ssh -G -F "${config}" "lima-${vm}" | sed -n 's/^user //p')" \
+  "pi_ssh_key=${HOME}/.lima/_config/user" "backup_public_key=$(age-keygen -y "${work}/key")" \
+  > "${work}/ansible/inventory.ini"
+
+in_vm 'sudo k3s kubectl apply -f -' < tests/backup-test.yaml
+kube rollout status deploy/app --timeout=180s
+kube "exec deploy/app -- sh -c 'echo before > /data/marker'"
+kube create secret generic test-before --from-literal=key=value
+expect_state before secret/test-before
+before="$(in_vm systemctl show k3s -p MainPID)"
+script backup.sh "${work}/backups"
+backup="$(echo "${work}"/backups/*.age)"
+script restore.sh --check "${backup}" "${work}/key"
+[[ "$(in_vm systemctl show k3s -p MainPID)" == "${before}" ]] || fail "the backup restarted k3s"
+
+step "A restore that does not fit is refused"
+if script restore.sh "${backup}" "${work}/wrong-key" <<< restore; then fail "accepted the wrong key"; fi
+in_vm 'sudo hostname another-pi'
+if script restore.sh "${backup}" "${work}/key" <<< restore; then fail "accepted another host"; fi
+in_vm "sudo hostname ${vm_hostname}"
+[[ "$(in_vm systemctl show k3s -p MainPID)" == "${before}" ]] || fail "a refused restore restarted k3s"
+in_vm 'test "$(sudo ls /var/lib/rancher)" = k3s' || fail "temporary files were left in /var/lib/rancher"
+
+step "Restore on the same system"
+kube "exec deploy/app -- sh -c 'echo after > /data/marker'"
+kube delete secret test-before
+kube create configmap test-after
+expect_state after configmap/test-after
+script restore.sh "${backup}" "${work}/key" <<< restore
+expect_state before secret/test-before
+
+step "Undo the restore"
+script restore.sh --undo "$(in_vm 'echo /var/lib/rancher/$(sudo ls /var/lib/rancher | grep before-restore)')" <<< restore
+expect_state after configmap/test-after
+
+step "Restore on a new system"
+in_vm 'sudo /usr/local/bin/k3s-uninstall.sh > /dev/null 2>&1; sudo rm -rf /etc/rancher /var/lib/rancher'
+playbook > /dev/null
+script restore.sh "${backup}" "${work}/key" <<< restore
+expect_state before secret/test-before
+in_vm 'sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml /tmp/scripts/verify-cluster.sh'
+playbook > /dev/null
+expect_changed 0
 
 step "Another version is refused"
 expect_refusal "does not upgrade k3s" -e k3s_version=v1.36.1+k3s1

@@ -29,6 +29,8 @@
       "Read(**/*.tfstate.backup)",
       "Read(**/inventory.ini)",
       "Read(**/backups/**)",
+      "Read(~/k3s-backups/**)",
+      "Read(~/.config/k3s-on-pi/**)",
       "Read(**/.kube/**)",
       "Read(~/.kube/**)",
       "Read(//etc/rancher/k3s/k3s.yaml)"
