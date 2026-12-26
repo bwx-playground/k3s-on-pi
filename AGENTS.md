@@ -15,7 +15,8 @@ If a request is out of scope, say so before writing anything.
 
 ## Commands
 
-- `make check`: runs every test. Run it before you say a change is done.
+- `make -j3 check`: runs every test, `ansible-lint` and `shellcheck`. Run it before you say a change is done.
+- `./scripts/bootstrap.sh --check --diff`: a dry run on the Pi. Ask first.
 
 ## Safety rules
 
@@ -31,6 +32,7 @@ If a request is out of scope, say so before writing anything.
 ## Conventions
 
 - A second run of a playbook reports `changed=0`.
+- Settings for k3s go in `/etc/rancher/k3s/config.yaml` through the `k3s` role, never in installer flags.
 - Anything that can reboot the Pi or restart k3s says so in the task name and in the documentation.
 - Settings for one home network, such as domains, IP addresses and user names, are variables with no default. Never
   commit real values. Use `192.0.2.10` for the Pi in examples.

@@ -2,7 +2,8 @@
 
 Set up k3s on a Raspberry Pi with Ansible, then keep it upgraded, backed up and recoverable.
 
-> **Not usable yet.** This repository has its scope, safety checks and tests, but no playbooks.
+> **Not tested on a real Pi yet.** The playbook and scripts pass their checks, but use a spare SD card. Backup, restore
+> and upgrades are not here yet.
 
 ## Scope
 
@@ -17,24 +18,42 @@ It starts with a blank SD card and ends when `kubectl get nodes` shows the node 
 
 [Decision 2](docs/decisions/0002-scope-ends-at-a-ready-node.md) explains the boundary.
 
+## Start
+
+[Set up a Pi](docs/SETUP.md) has every step. In short:
+
+```bash
+cp ansible/inventory.ini.example ansible/inventory.ini   # then fill it in
+./scripts/bootstrap.sh --check --diff                    # dry run
+./scripts/bootstrap.sh                                   # can reboot the Pi
+```
+
+Something wrong? See [Troubleshooting](docs/TROUBLESHOOTING.md).
+
 ## What is here
 
 | Path | Purpose |
 | - | - |
+| [ansible/](ansible/site.yml) | The playbook. Role `pi_os` prepares the system, and role `k3s` installs k3s |
+| [scripts/bootstrap.sh](scripts/bootstrap.sh) | Runs the playbook |
+| [scripts/get-kubeconfig.sh](scripts/get-kubeconfig.sh) | Copies the admin kubeconfig to your computer |
+| [scripts/verify-cluster.sh](scripts/verify-cluster.sh) | Checks that the cluster can run and reach a service |
+| [scripts/teardown.sh](scripts/teardown.sh) | Uninstalls k3s and **deletes the cluster** |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents. `CLAUDE.md` imports it |
 | `.agents/skills/` | `review-ansible-change` and `diagnose-node`. `.claude/skills/` links to them |
 | [.claude/settings.json](.claude/settings.json) | Claude Code permissions and hooks |
 | [.claude/hooks/guard_infra.py](.claude/hooks/guard_infra.py) | Stops an agent from changing the Pi or reading its credentials |
 | [examples/k8s-readonly-access/](examples/k8s-readonly-access/README.md) | A read-only cluster identity for agents |
-| [docs/](docs) | Decisions and a runbook template |
-| [tests/](tests) | Tests for the guard and the AI configuration |
+| [docs/](docs) | Setup, troubleshooting, decisions and a runbook template |
+| [tests/](tests) | Tests for the scripts, the guard and the AI configuration |
 
 ## Develop
 
-Requires `make` and Python 3.
+Requires `make`, [ShellCheck](https://www.shellcheck.net) and Python 3.13 or later.
 
 ```bash
-make check
+pip install -r requirements-dev.txt   # or install ansible-lint with your package manager
+make check                            # add -j3 to run its parts at the same time
 ```
 
 ## Working with an AI agent

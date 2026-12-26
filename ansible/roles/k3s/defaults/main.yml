@@ -1,0 +1,6 @@
+---
+# https://github.com/k3s-io/k3s/releases
+k3s_version: v1.36.2+k3s1
+
+# Built-in components to leave out, separated by commas, such as "traefik,servicelb".
+k3s_disable: ""

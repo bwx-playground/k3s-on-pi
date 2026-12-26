@@ -1,0 +1,54 @@
+---
+- name: Create the k3s configuration folder
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Settings live in this file, not in installer flags, which are lost when the installer runs again without them.
+- name: Configure k3s (restarts k3s if it is already installed)
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart k3s
+
+# The installer from the release itself, because the one at get.k3s.io changes over time.
+- name: Download the k3s installer
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
+    dest: /root/k3s-install.sh
+    owner: root
+    group: root
+    mode: "0700"
+  when: not k3s_unit.stat.exists
+
+- name: Install k3s
+  ansible.builtin.command:
+    cmd: /root/k3s-install.sh
+    creates: /etc/systemd/system/k3s.service
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+
+- name: Start k3s now and at boot
+  ansible.builtin.systemd_service:
+    name: k3s
+    enabled: true
+    state: started
+  when: not ansible_check_mode or k3s_unit.stat.exists
+
+- name: Restart k3s now if its configuration changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until the node is Ready
+  ansible.builtin.command: /usr/local/bin/k3s kubectl wait --for=condition=Ready node --all --timeout=30s
+  register: k3s_ready
+  until: k3s_ready.rc == 0
+  retries: 10
+  delay: 6
+  changed_when: false
+  when: not ansible_check_mode

@@ -1,0 +1,12 @@
+---
+- name: Set up k3s on a Raspberry Pi
+  hosts: k3s_node
+  become: true
+  pre_tasks:
+    - name: Check an existing k3s before changing anything
+      ansible.builtin.import_role:
+        name: k3s
+        tasks_from: preflight
+  roles:
+    - role: pi_os
+    - role: k3s

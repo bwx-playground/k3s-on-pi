@@ -1,0 +1,9 @@
+# Managed by Ansible (k3s-on-pi).
+write-kubeconfig-mode: "0600"
+{% set disabled = k3s_disable | split(',') | map('trim') | select | list %}
+{% if disabled %}
+disable:
+{% for component in disabled %}
+  - {{ component }}
+{% endfor %}
+{% endif %}

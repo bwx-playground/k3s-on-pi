@@ -1,0 +1,32 @@
+---
+- name: Check that the local DNS settings are complete
+  ansible.builtin.assert:
+    that: (pi_os_local_domain | length > 0) == (pi_os_local_address | length > 0)
+    fail_msg: Set both pi_os_local_domain and pi_os_local_address, or neither.
+    quiet: true
+
+- name: Turn on cgroups
+  ansible.builtin.import_tasks: cgroups.yml
+
+- name: Turn off swap
+  ansible.builtin.import_tasks: swap.yml
+
+- name: Set up local DNS
+  ansible.builtin.import_tasks: dns.yml
+  when: pi_os_local_domain | length > 0
+
+# Handlers otherwise run at the end of the play, after k3s has already failed without its cgroups.
+- name: Reboot now if a boot setting changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the active cgroup controllers
+  ansible.builtin.slurp:
+    src: /sys/fs/cgroup/cgroup.controllers
+  register: pi_os_controllers
+
+- name: Check that the memory cgroup is on
+  ansible.builtin.assert:
+    that: "'memory' in (pi_os_controllers.content | b64decode).split()"
+    fail_msg: The memory cgroup is still off. See docs/TROUBLESHOOTING.md.
+    quiet: true
+  when: not ansible_check_mode
