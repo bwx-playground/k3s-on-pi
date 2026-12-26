@@ -13,6 +13,7 @@
     backup: true
   vars:
     pi_os_current_params: "{{ (pi_os_cmdline.content | b64decode).splitlines() | first | default('') | split }}"
-    pi_os_missing_params: "{{ pi_os_cgroup_params | difference(pi_os_current_params) }}"
+    # Not the difference filter, which returns its result in random order.
+    pi_os_missing_params: "{{ pi_os_cgroup_params | reject('in', pi_os_current_params) | list }}"
   when: pi_os_missing_params | length > 0
   notify: Reboot the Pi

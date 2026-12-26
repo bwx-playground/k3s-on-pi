@@ -12,4 +12,4 @@ lint-ansible:
 	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint
 
 lint-shell:
-	shellcheck -x -P SCRIPTDIR scripts/*.sh tests/*.sh examples/k8s-readonly-access/*.sh
+	shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/on-pi/*.sh tests/*.sh examples/k8s-readonly-access/*.sh

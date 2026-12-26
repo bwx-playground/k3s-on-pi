@@ -13,6 +13,9 @@ pi_ssh_key=~/.ssh/CHANGEME
 # Optional: k3s components to leave out, separated by commas. The default keeps all of them.
 #k3s_disable=traefik,servicelb
 
+# Optional: the public key that encrypts backups. docs/BACKUP.md shows how to create it. Never put the private key here.
+#backup_public_key=age1CHANGEME
+
 # Optional: resolve every name under a private domain to one address, on the Pi itself. Needed when the
 # Pi pulls images from a registry that only exists on your network. Set both or neither.
 #pi_os_local_domain=home.example.com

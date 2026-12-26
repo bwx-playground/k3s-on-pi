@@ -255,6 +255,10 @@ def check_words(words, on_node):
             yield DENY, "teardown.sh deletes the cluster"
         elif name == "get-kubeconfig.sh" and is_executed(words, index):
             yield DENY, "get-kubeconfig.sh downloads admin credentials"
+        elif name in {"backup.sh", "restore.sh"} and is_executed(words, index):
+            yield DENY, f"{name} handles every secret in the cluster"
+        elif name == "age" and is_executed(words, index) and has_flag(rest, "-d", "--decrypt"):
+            yield DENY, "this decrypts a backup"
         elif name in {"ansible-playbook", "bootstrap.sh"} and is_executed(words, index):
             yield check_playbook(rest)
         elif name == "ansible" and is_executed(words, index):

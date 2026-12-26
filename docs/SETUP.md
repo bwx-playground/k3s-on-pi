@@ -38,7 +38,7 @@ Set `pi_host`, `pi_user` and `pi_ssh_key`. Git ignores this file. The optional s
 ./scripts/bootstrap.sh --check --diff
 ```
 
-This changes nothing. It shows what the next step would do.
+This changes nothing. It shows what the next step would do, except for the packages it would install.
 
 ## 4. Install
 
@@ -50,9 +50,10 @@ This changes nothing. It shows what the next step would do.
 
 1. turns on the memory cgroup, which k3s needs, and turns off swap
 2. sets up local DNS, if you asked for it. This restarts NetworkManager
-3. writes `/etc/rancher/k3s/config.yaml` and installs the k3s version in
+3. installs `age` and `sqlite3`, which [backups](BACKUP.md) need
+4. writes `/etc/rancher/k3s/config.yaml` and installs the k3s version in
    [the role's defaults](../ansible/roles/k3s/defaults/main.yml)
-4. waits until the node is `Ready`
+5. waits until the node is `Ready`
 
 Run it again to check the result. The second run should report `changed=0`.
 
@@ -67,6 +68,10 @@ export KUBECONFIG=~/.kube/config-k3s-on-pi
 The kubeconfig gives full control of the cluster, so treat it like a password. `verify-cluster.sh` starts a small web
 server, fetches a page from it by service name, and deletes both.
 
+## 6. Back up
+
+[Create a key and make the first backup](BACKUP.md).
+
 ## Change a setting later
 
 Change it in the inventory and run `./scripts/bootstrap.sh` again. A change to the k3s configuration **restarts k3s**.
@@ -76,7 +81,7 @@ Running containers keep running, but the Kubernetes API is away for a moment.
 
 The playbook stops before it changes anything if it finds a k3s that:
 
-- **has a different version.** It does not upgrade k3s, because an upgrade needs a backup first.
+- **has a different version.** It does not upgrade k3s, because an upgrade needs [a backup](BACKUP.md) first.
 - **was installed with command-line flags**, such as `--disable traefik`. Flags override the configuration file, so the
   two could disagree without any warning.
 
@@ -88,3 +93,4 @@ There is no supported way to take over such an installation yet. The upgrade pla
 - **Boot settings:** the playbook saves the previous `/boot/firmware/cmdline.txt` and `/etc/fstab` next to the original,
   with a date in the name. Swap comes back when you delete `/etc/rpi/swap.conf.d/90-disable-swap.conf` and reboot.
 - **Everything:** `./scripts/teardown.sh` uninstalls k3s. **It deletes the cluster and all its data**, and asks first.
+  [Back up](BACKUP.md) before you run it.
