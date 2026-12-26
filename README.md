@@ -2,8 +2,8 @@
 
 Set up k3s on a Raspberry Pi with Ansible, then keep it upgraded, backed up and recoverable.
 
-> **Not tested on a real Pi yet.** The playbook and scripts pass their checks, but use a spare SD card. Backup, restore
-> and upgrades are not here yet.
+> **Not tested on a real Pi yet**, only on a Debian 13 virtual machine. Use a spare SD card. Backup, restore and upgrades
+> are not here yet.
 
 ## Scope
 
@@ -55,6 +55,17 @@ Requires `make`, [ShellCheck](https://www.shellcheck.net) and Python 3.13 or lat
 pip install -r requirements-dev.txt   # or install ansible-lint with your package manager
 make check                            # add -j3 to run its parts at the same time
 ```
+
+To run the playbook for real without a Pi, install [Lima](https://lima-vm.io) and run:
+
+```bash
+make test-vm
+```
+
+This creates a Debian 13 virtual machine with 2 CPUs, 2 GB of memory and a disk of up to 10 GB, and deletes it at the
+end. It took about 9 minutes on an M4 Mac, including the download of Debian. It tests the install, a second run, a
+changed setting, the smoke test, and that an unexpected k3s is left alone. It cannot test the Pi's firmware, `rpi-swap`,
+heat or the SD card, and it leaves out the optional local DNS.
 
 ## Working with an AI agent
 
