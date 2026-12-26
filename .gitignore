@@ -1,0 +1,13 @@
+# Personal AI settings
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Credentials and state
+.env
+.env.local
+.kube/
+*.tfstate
+*.tfstate.*
+.terraform/
+
+__pycache__/
