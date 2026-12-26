@@ -16,6 +16,8 @@ If a request is out of scope, say so before writing anything.
 ## Commands
 
 - `make -j3 check`: runs every test, `ansible-lint` and `shellcheck`. Run it before you say a change is done.
+- `make test-vm`: runs the playbook on a temporary virtual machine. Run it when a role or `site.yml` changes. Ask first,
+  because it takes several minutes and 2 GB of memory.
 - `./scripts/bootstrap.sh --check --diff`: a dry run on the Pi. Ask first.
 
 ## Safety rules
