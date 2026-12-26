@@ -1,0 +1,7 @@
+---
+# Separate from site.yml on purpose: a new, empty cluster must not replace the backups of the old one.
+- name: Back up k3s every night
+  hosts: k3s_node
+  become: true
+  roles:
+    - role: backup

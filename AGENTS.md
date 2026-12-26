@@ -18,7 +18,7 @@ If a request is out of scope, say so before writing anything.
 - `make -j3 check`: runs every test, `ansible-lint` and `shellcheck`. Run it before you say a change is done.
 - `make test-vm`: runs the playbook, a backup and a restore on a temporary virtual machine. Run it when a role,
   `site.yml`, `backup.sh` or `restore.sh` changes. Ask first, because it takes several minutes and 2 GB of memory.
-- `./scripts/bootstrap.sh --check --diff`: a dry run on the Pi. Ask first.
+- `./scripts/bootstrap.sh --check --diff`, or the same with `enable-nightly-backup.sh`: a dry run on the Pi. Ask first.
 
 ## Safety rules
 

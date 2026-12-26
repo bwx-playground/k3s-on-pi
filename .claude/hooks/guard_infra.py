@@ -72,6 +72,7 @@ SYSTEMCTL_READS = {
 }
 NODE_SECRETS = re.compile(
     r"/etc/rancher/(k3s/k3s\.yaml|node/password)"
+    r"|/etc/k3s-backup/credentials"
     r"|/var/lib/rancher/k3s/server/([\w-]*token|cred|tls/\S*\.key)"
 )
 
@@ -259,7 +260,7 @@ def check_words(words, on_node):
             yield DENY, f"{name} handles every secret in the cluster"
         elif name == "age" and is_executed(words, index) and has_flag(rest, "-d", "--decrypt"):
             yield DENY, "this decrypts a backup"
-        elif name in {"ansible-playbook", "bootstrap.sh"} and is_executed(words, index):
+        elif name in {"ansible-playbook", "bootstrap.sh", "enable-nightly-backup.sh"} and is_executed(words, index):
             yield check_playbook(rest)
         elif name == "ansible" and is_executed(words, index):
             yield check_ansible(rest)

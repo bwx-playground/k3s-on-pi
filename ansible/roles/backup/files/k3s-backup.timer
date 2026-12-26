@@ -1,0 +1,12 @@
+# Managed by Ansible (k3s-on-pi).
+[Unit]
+Description=Upload an encrypted k3s backup every night
+
+[Timer]
+OnCalendar=*-*-* 03:00
+RandomizedDelaySec=30min
+# Catch up after boot if the Pi was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
