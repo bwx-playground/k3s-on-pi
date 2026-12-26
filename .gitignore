@@ -2,6 +2,12 @@
 CLAUDE.local.md
 .claude/settings.local.json
 
+# The Pi's address, user and key path. Commit inventory.ini.example instead.
+inventory.ini
+
+# Backups contain secrets, and belong off the Pi and out of git.
+backups/
+
 # Credentials and state
 .env
 .env.local
