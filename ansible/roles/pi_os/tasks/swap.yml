@@ -1,0 +1,61 @@
+---
+# Raspberry Pi OS 13 manages swap with rpi-swap, version 12 and earlier with dphys-swapfile, and other
+# systems with /etc/fstab. Each would turn swap on again at the next boot, so handle all three.
+- name: Look for rpi-swap
+  ansible.builtin.stat:
+    path: /etc/rpi/swap.conf
+  register: pi_os_rpi_swap
+
+- name: Create the rpi-swap drop-in folder
+  ansible.builtin.file:
+    path: /etc/rpi/swap.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: pi_os_rpi_swap.stat.exists
+
+- name: Turn off swap in rpi-swap (reboots the Pi)
+  ansible.builtin.copy:
+    dest: /etc/rpi/swap.conf.d/90-disable-swap.conf
+    content: |
+      # Managed by Ansible (k3s-on-pi).
+      [Main]
+      Mechanism=none
+    owner: root
+    group: root
+    mode: "0644"
+  when: pi_os_rpi_swap.stat.exists
+  notify: Reboot the Pi
+
+- name: Look for dphys-swapfile
+  ansible.builtin.stat:
+    path: /etc/init.d/dphys-swapfile
+  register: pi_os_dphys_swapfile
+
+- name: Stop and disable dphys-swapfile
+  ansible.builtin.systemd_service:
+    name: dphys-swapfile
+    enabled: false
+    state: stopped
+  when: pi_os_dphys_swapfile.stat.exists
+
+- name: Comment out swap in /etc/fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#\n].*\sswap\s.*)$'
+    replace: '# \1'
+    backup: true
+
+- name: Read the active swap devices
+  ansible.builtin.slurp:
+    src: /proc/swaps
+  register: pi_os_swaps
+
+# The first line is a header. The rpi-swap documentation asks for a reboot instead of changing active swap.
+- name: Turn off active swap
+  ansible.builtin.command: swapoff -a
+  changed_when: true
+  when:
+    - not pi_os_rpi_swap.stat.exists
+    - (pi_os_swaps.content | b64decode).splitlines() | length > 1

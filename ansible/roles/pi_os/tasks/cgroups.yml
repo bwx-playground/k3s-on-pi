@@ -1,0 +1,18 @@
+---
+- name: Read the boot command line
+  ansible.builtin.slurp:
+    src: "{{ pi_os_cmdline_path }}"
+  register: pi_os_cmdline
+
+# The firmware reads only the first line, so the settings go at the end of that line.
+- name: Add the cgroup settings to the boot command line (reboots the Pi)
+  ansible.builtin.replace:
+    path: "{{ pi_os_cmdline_path }}"
+    regexp: '\A(.*\S)'
+    replace: '\1 {{ pi_os_missing_params | join(" ") }}'
+    backup: true
+  vars:
+    pi_os_current_params: "{{ (pi_os_cmdline.content | b64decode).splitlines() | first | default('') | split }}"
+    pi_os_missing_params: "{{ pi_os_cgroup_params | difference(pi_os_current_params) }}"
+  when: pi_os_missing_params | length > 0
+  notify: Reboot the Pi

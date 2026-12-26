@@ -1,0 +1,32 @@
+---
+# The container runtime pulls images with the Pi's own resolver, not the cluster's. NetworkManager can run
+# dnsmasq, which answers for one domain and forwards every other name as before.
+- name: Install dnsmasq for NetworkManager
+  ansible.builtin.apt:
+    name: dnsmasq-base
+    state: present
+    update_cache: true
+    cache_valid_time: 86400
+
+- name: Resolve the local domain on the Pi (restarts NetworkManager)
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/dnsmasq.d/k3s-on-pi.conf
+    content: |
+      # Managed by Ansible (k3s-on-pi).
+      address=/{{ pi_os_local_domain }}/{{ pi_os_local_address }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart NetworkManager
+
+- name: Let NetworkManager use dnsmasq (restarts NetworkManager)
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/k3s-on-pi.conf
+    content: |
+      # Managed by Ansible (k3s-on-pi).
+      [main]
+      dns=dnsmasq
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart NetworkManager

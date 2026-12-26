@@ -1,0 +1,38 @@
+---
+# This role installs k3s, and changes its configuration. It does not upgrade it, because an upgrade needs a
+# backup first. Without these checks, a new k3s_version would be ignored without a word.
+- name: Look for an installed k3s
+  ansible.builtin.stat:
+    path: /etc/systemd/system/k3s.service
+  register: k3s_unit
+
+- name: Check that the installed k3s matches this playbook
+  when: k3s_unit.stat.exists
+  block:
+    - name: Read the installed version
+      ansible.builtin.command: /usr/local/bin/k3s --version
+      register: k3s_installed
+      changed_when: false
+      check_mode: false
+
+    - name: Stop if the version is different
+      ansible.builtin.assert:
+        that: "('k3s version ' ~ k3s_version ~ ' ') in k3s_installed.stdout"
+        fail_msg: >-
+          Found {{ k3s_installed.stdout_lines | first }}, but k3s_version is {{ k3s_version }}.
+          This playbook does not upgrade k3s. Nothing was changed.
+        quiet: true
+
+    - name: Read the k3s service file
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/k3s.service
+      register: k3s_unit_file
+
+    # Flags in the service file override /etc/rancher/k3s/config.yaml.
+    - name: Stop if k3s was installed with command-line flags
+      ansible.builtin.assert:
+        that: "'--' not in ((k3s_unit_file.content | b64decode).split('ExecStart=') | last)"
+        fail_msg: >-
+          This k3s was installed with command-line flags, which override the configuration file that this
+          playbook writes. See "Existing k3s" in docs/SETUP.md. Nothing was changed.
+        quiet: true

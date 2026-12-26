@@ -1,0 +1,7 @@
+---
+# A first install starts k3s with the new configuration already in place.
+- name: Restart k3s
+  ansible.builtin.systemd_service:
+    name: k3s
+    state: restarted
+  when: k3s_unit.stat.exists
