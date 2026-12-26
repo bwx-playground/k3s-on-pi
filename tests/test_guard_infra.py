@@ -37,6 +37,37 @@ DENIED = [
     "terraform apply -auto-approve",
     "tofu state rm aws_s3_bucket.logs",
     "/usr/local/bin/k3s-uninstall.sh",
+    # A real playbook run on the Pi, and one-off commands
+    "ansible-playbook ansible/site.yml",
+    "ansible-playbook -i ansible/inventory.ini ansible/site.yml",
+    "ansible-playbook -i tests/../ansible/inventory.ini ansible/site.yml",
+    "ansible-playbook -i tests/vm.ini -i ansible/inventory.ini ansible/site.yml",
+    "cd ansible && ANSIBLE_CONFIG=ansible.cfg ansible-playbook site.yml",
+    "./scripts/bootstrap.sh",
+    "bash scripts/bootstrap.sh",
+    "ansible k3s_node -b -a reboot",
+    "ansible k3s_node -m ansible.builtin.setup",
+    # Reboot, stop k3s or delete data over SSH
+    "ssh pi sudo reboot",
+    "ssh pi 'sudo reboot'",
+    "ssh -i ~/.ssh/key -p 2222 me@pi 'uptime; sudo shutdown -h now'",
+    "ssh pi -p 2222 sudo reboot",
+    "ssh pi 'sudo systemctl stop k3s'",
+    "ssh pi 'sudo systemctl --now disable k3s'",
+    "ssh pi 'sudo service k3s restart'",
+    "ssh pi 'sudo rm -rf /var/lib/rancher/k3s/server/db'",
+    "ssh pi 'sudo sh -c \"rm -rf /var/lib/rancher\"'",
+    "ssh pi 'sudo mkfs.ext4 /dev/sda1'",
+    "ssh pi 'sudo dd if=/dev/zero of=/dev/mmcblk0'",
+    "ssh pi 'sudo /usr/local/bin/k3s-killall.sh'",
+    # Scripts and files that destroy the cluster or reveal credentials
+    "./scripts/teardown.sh",
+    "yes teardown | bash scripts/teardown.sh",
+    "./scripts/get-kubeconfig.sh",
+    "ssh pi 'sudo cat /var/lib/rancher/k3s/server/token'",
+    "ssh pi 'sudo grep . /var/lib/rancher/k3s/server/node-token'",
+    "ssh pi 'sudo cat /etc/rancher/k3s/k3s.yaml'",
+    "scp pi:/etc/rancher/k3s/k3s.yaml .",
 ]
 
 ASKED = [
@@ -56,6 +87,21 @@ ASKED = [
     "terraform apply",
     "terraform output",
     "kubectl get pods 'unterminated",
+    # Dry runs and SSH reach the Pi
+    "ansible-playbook --check ansible/site.yml",
+    "ansible-playbook -CD ansible/site.yml",
+    "./scripts/bootstrap.sh --check",
+    "ssh pi",
+    "ssh pi 'uptime; free -h; df -h'",
+    "ssh pi 'systemctl show k3s -p NRestarts'",
+    "ssh pi 'last reboot'",
+    "ssh pi 'sudo k3s certificate check --output table'",
+    "ssh pi 'sudo du -sh /var/lib/rancher/k3s/server/db'",
+    "ssh pi 'kubectl get pods'",
+    "scp notes.txt pi:/tmp/",
+    # A real run on a test machine
+    "ansible-playbook -i tests/vm.ini ansible/site.yml",
+    "ansible-playbook --inventory=tests/vm.ini ansible/site.yml",
 ]
 
 PASSED = [
@@ -74,6 +120,23 @@ PASSED = [
     "git commit -m 'explain why kubectl delete is blocked'",
     "grep -r 'terraform destroy' docs",
     "echo it's fine",
+    "ansible-playbook --syntax-check ansible/site.yml",
+    "ansible-playbook --list-tasks ansible/site.yml",
+    "ansible --version",
+    "ansible-lint ansible",
+    "ssh -V",
+    # The names of tools and scripts as arguments
+    "ls ansible",
+    "cp -r ../k3s-raspi/ansible .",
+    "brew install ansible",
+    "ls /etc/ssh",
+    "cat scripts/teardown.sh",
+    "bash -n scripts/teardown.sh",
+    "shellcheck scripts/bootstrap.sh scripts/get-kubeconfig.sh",
+    "chmod +x scripts/teardown.sh",
+    # The same programs on this computer are not the guard's business
+    "rm -r build",
+    "grep -r /var/lib/rancher/k3s/server/token docs",
 ]
 
 # Real bypasses, kept as tests so nobody mistakes the hook for a boundary.
@@ -81,6 +144,9 @@ KNOWN_GAPS = [
     "k=kubectl; $k delete pod web-0",
     "python3 -c 'import os; os.system(\"kubectl delete pod web-0\")'",
     "curl -k -X DELETE https://pi:6443/api/v1/namespaces/default/pods/web-0",
+    "p=ansible-playbook; $p ansible/site.yml",
+    "find ansible -name site.yml -exec ansible-playbook {} +",
+    "cat ansible/inventory.ini",
 ]
 
 
