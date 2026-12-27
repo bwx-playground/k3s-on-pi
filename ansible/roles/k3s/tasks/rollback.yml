@@ -1,0 +1,40 @@
+---
+- name: Look for an installed k3s
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s-killall.sh
+  register: k3s_killall
+
+- name: Check that the backup fits this machine
+  ansible.builtin.assert:
+    that:
+      - k3s_killall.stat.exists
+      - k3s_backup_host == ansible_facts['hostname']
+    fail_msg: k3s must be installed, and the hostname must be {{ k3s_backup_host }}. Nothing was changed.
+    quiet: true
+
+- name: Read the installed version
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_installed
+  changed_when: false
+
+# For scripts/on-pi/restore.sh. If an earlier rollback stopped halfway, its note is the right one.
+- name: Note which version the current data is from
+  ansible.builtin.copy:
+    content: "{{ k3s_installed_version }}\n"
+    dest: /var/lib/rancher/k3s/version-before-rollback
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+
+- name: Stop k3s and every container
+  ansible.builtin.command: /usr/local/bin/k3s-killall.sh
+  changed_when: true
+
+# An older k3s must not open the newer database, not even after a reboot. scripts/restore.sh starts it again.
+- name: Install the older k3s, but do not start it
+  ansible.builtin.import_tasks: install.yml
+  vars:
+    k3s_install_options:
+      INSTALL_K3S_SKIP_ENABLE: "true"
+      INSTALL_K3S_SKIP_START: "true"

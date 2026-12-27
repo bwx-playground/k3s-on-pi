@@ -1,0 +1,15 @@
+---
+# Run this with scripts/upgrade.sh, which makes a backup first.
+- name: Upgrade k3s
+  hosts: k3s_node
+  become: true
+  tasks:
+    - name: Check that the upgrade is possible
+      ansible.builtin.import_role:
+        name: k3s
+        tasks_from: preflight_upgrade
+
+    - name: Upgrade
+      ansible.builtin.import_role:
+        name: k3s
+        tasks_from: upgrade

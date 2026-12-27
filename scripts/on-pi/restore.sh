@@ -24,6 +24,10 @@ installed_version() {
   echo "${version}"
 }
 
+# ansible/rollback.yml has already replaced k3s when this runs, so it leaves a note about the version of the data.
+rollback_note="${data}/version-before-rollback"
+data_version() { cat "${rollback_note}" 2> /dev/null || installed_version; }
+
 info() { sed -n "s/^$2=//p" "$1/info"; }
 
 check() {
@@ -67,7 +71,7 @@ wait_until_ready() {
 }
 
 apply() {
-  local from="$1" aside since
+  local from="$1" aside since version undo
 
   # A lost connection must not stop this halfway.
   trap '' HUP PIPE
@@ -85,26 +89,33 @@ apply() {
     exit 1
   fi
 
+  version="$(data_version)"
+  undo="To go back: ./scripts/restore.sh --undo ${aside}"
+  if [[ "${version}" != "$(installed_version)" ]]; then
+    undo="It is from k3s ${version}, so the k3s that is installed now cannot use it."
+  fi
   say "Moving the current data to ${aside}..."
-  printf '%s\n' "host=$(hostname)" "version=$(installed_version)" "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${aside}/info"
+  printf '%s\n' "host=$(hostname)" "version=${version}" "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${aside}/info"
   move "${data}" "${aside}"
   mv /etc/rancher/node/password "${aside}/node-password"
 
   say "Putting the data from ${from} in place..."
   move "${from}" "${data}"
   mv "${from}/node-password" /etc/rancher/node/password
-  rm -rf "${from}"
+  rm -rf "${from}" "${rollback_note}"
 
   say "Starting k3s. This can take a few minutes..."
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  # scripts/rollback.sh leaves k3s disabled until its data is back.
+  systemctl enable --quiet k3s
   systemctl start --no-block k3s
   if ! wait_until_ready "${since}"; then
     say "error: the node is not Ready after 5 minutes. Look at: sudo journalctl -u k3s"
-    say "To go back: ./scripts/restore.sh --undo ${aside}"
+    say "The previous data is in ${aside}. ${undo}"
     exit 1
   fi
   say "The node is Ready."
-  say "The previous data is in ${aside}. To go back: ./scripts/restore.sh --undo ${aside}"
+  say "The previous data is in ${aside}. ${undo}"
 }
 
 # Everything is in functions, so that bash has read the whole script before it starts.

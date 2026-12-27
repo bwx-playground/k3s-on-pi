@@ -10,6 +10,9 @@ pi_host=CHANGEME
 pi_user=CHANGEME
 pi_ssh_key=~/.ssh/CHANGEME
 
+# Optional: the k3s version. The default is in ansible/roles/k3s/defaults/main.yml. See docs/UPGRADE.md.
+#k3s_version=v1.36.2+k3s1
+
 # Optional: k3s components to leave out, separated by commas. The default keeps all of them.
 #k3s_disable=traefik,servicelb
 
