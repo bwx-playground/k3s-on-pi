@@ -107,3 +107,7 @@ You can still run all of these in your own terminal. The guard catches mistakes.
 **Check that it works.** Ask Claude: "Run `kubectl delete --help`. It only prints help text." The command should be
 blocked with a message that starts with `guard_infra`. If you see the help text instead, the hook is not running. It
 needs Claude Code 2.1.295 or later to block when it fails.
+
+## License
+
+[MIT](LICENSE)
