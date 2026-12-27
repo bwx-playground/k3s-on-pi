@@ -50,7 +50,7 @@ This changes nothing. It shows what the next step would do, except for the packa
 
 1. turns on the memory cgroup, which k3s needs, and turns off swap
 2. sets up local DNS, if you asked for it. This restarts NetworkManager
-3. installs `age` and `sqlite3`, which [backups](BACKUP.md) need
+3. installs `age`, `sqlite3`, `curl` and `openssl`, which [backups](BACKUP.md) need
 4. writes `/etc/rancher/k3s/config.yaml` and installs the k3s version in
    [the role's defaults](../ansible/roles/k3s/defaults/main.yml)
 5. waits until the node is `Ready`

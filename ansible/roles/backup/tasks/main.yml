@@ -32,14 +32,6 @@
     quiet: true
   when: not ansible_check_mode
 
-# Skipped in a dry run, which cannot refresh an empty package list on a new system.
-- name: Install what the backup needs
-  ansible.builtin.apt:
-    name: [age, curl, openssl, sqlite3]
-    update_cache: true
-    cache_valid_time: 86400
-  when: not ansible_check_mode
-
 - name: Create the folder for the scripts
   ansible.builtin.file:
     path: /usr/local/lib/k3s-backup

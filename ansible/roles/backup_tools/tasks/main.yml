@@ -1,0 +1,43 @@
+---
+# Skipped in a dry run, which cannot refresh an empty package list on a new system.
+- name: Install the packages that backups need
+  ansible.builtin.apt:
+    name: [curl, openssl, sqlite3]
+    update_cache: true
+    cache_valid_time: 86400
+  when: not ansible_check_mode
+
+- name: Read the installed version of age
+  ansible.builtin.command: /usr/local/bin/age --version
+  register: backup_tools_age_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install age
+  vars:
+    backup_tools_age_build: "{{ backup_tools_age_builds[ansible_facts['architecture']] }}"
+    backup_tools_age_archive: "age-{{ backup_tools_age_version }}-linux-{{ backup_tools_age_build.name }}.tar.gz"
+  when: backup_tools_age_installed.stdout | default('') != backup_tools_age_version
+  block:
+    - name: Download age
+      ansible.builtin.get_url:
+        url: "https://github.com/FiloSottile/age/releases/download/{{ backup_tools_age_version }}/{{ backup_tools_age_archive }}"
+        dest: "/root/{{ backup_tools_age_archive }}"
+        checksum: "sha256:{{ backup_tools_age_build.sha256 }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    # /usr/local/bin comes before /usr/bin, so this wins if Debian's older age is installed too.
+    - name: Unpack age
+      ansible.builtin.unarchive:
+        src: "/root/{{ backup_tools_age_archive }}"
+        dest: /usr/local/bin
+        remote_src: true
+        include: [age/age]
+        extra_opts: [--strip-components=1]
+        owner: root
+        group: root
+        mode: "0755"
+      when: not ansible_check_mode

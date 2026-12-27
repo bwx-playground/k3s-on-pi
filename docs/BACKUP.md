@@ -30,8 +30,11 @@ backup_public_key=age1...
 **Copy the private key file to your password manager now.** Without it, nobody can open the backups. It never goes to
 the Pi, so somebody who takes the Pi cannot open them either.
 
-The playbooks install `age` and `sqlite3` on the Pi. If `bootstrap.sh` refuses to run there, because k3s was installed
-in another way, turn on nightly backups below, or install them by hand: `sudo apt install age sqlite3`.
+The playbooks install `sqlite3` and a recent `age` on the Pi. If `bootstrap.sh` refuses to run there, because k3s was
+installed in another way, [turn on nightly backups](#3-back-up-every-night) first, which installs both.
+
+**Do not use the `age` package of Debian 13.** It is too old for the post-quantum keys that `age-keygen` creates now,
+which start with `age1pq1`. The public key is about 2,000 characters long, on one line.
 
 ## 2. Back up now
 

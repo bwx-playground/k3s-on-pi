@@ -4,7 +4,8 @@
 
 set -euo pipefail
 
-# Runs the playbook, a backup and a restore on a temporary Debian 13 virtual machine, then deletes the machine. Needs Lima and age.
+# Runs the playbooks, a backup and a restore on a temporary Debian 13 virtual machine, then deletes the machine.
+# Needs Lima, and age 1.4 or later.
 #
 #   make test-vm
 #   KEEP_VM=1 make test-vm   # keep the machine afterwards, to look around in it
@@ -151,8 +152,17 @@ expect_state before secret/test-before
 before="$(in_vm systemctl show k3s -p MainPID)"
 script backup.sh "${work}/backups"
 backup="$(echo "${work}"/backups/*.age)"
+grep -q '^backup_public_key=age1pq1' "${work}/ansible/inventory.ini" || fail "this needs age 1.4 or later on this computer"
 script restore.sh --check "${backup}" "${work}/key"
 [[ "$(in_vm systemctl show k3s -p MainPID)" == "${before}" ]] || fail "the backup restarted k3s"
+
+step "The older age from Debian is refused before any work"
+in_vm 'sudo apt-get install -qq -y age > /dev/null 2>&1; sudo mv /usr/local/bin/age /usr/local/bin/age.new; age --version'
+if script backup.sh "${work}/old-age" 2> "${log}"; then fail "the older age worked with a post-quantum key"; fi
+in_vm 'sudo mv /usr/local/bin/age.new /usr/local/bin/age; age --version'
+cat "${log}"
+grep -q "need age 1.3 or later" "${log}" || fail "expected an explanation"
+[[ -z "$(ls -A "${work}/old-age")" ]] || fail "a failed backup left a file behind"
 
 step "A restore that does not fit is refused"
 if script restore.sh "${backup}" "${work}/wrong-key" <<< restore; then fail "accepted the wrong key"; fi
@@ -220,10 +230,10 @@ first="$(uploads)"
 checksum() { kube exec s3 -c s3 -- md5sum "/data/bucket/${first}"; }
 before="$(checksum)"
 for later in 1 2; do
-  in_vm "sudo env LATER='${later} days' PATH=/opt/later:/usr/sbin:/usr/bin /usr/local/lib/k3s-backup/nightly.sh"
+  in_vm "sudo env LATER='${later} days' PATH=/opt/later:/usr/local/bin:/usr/sbin:/usr/bin /usr/local/lib/k3s-backup/nightly.sh"
 done
 [[ "$(uploads | wc -l)" -eq 3 && "$(checksum)" == "${before}" ]] || fail "expected three files, and the first one unchanged"
-in_vm "sudo env LATER='3 days' PATH=/opt/later:/usr/sbin:/usr/bin /usr/local/lib/k3s-backup/nightly.sh"
+in_vm "sudo env LATER='3 days' PATH=/opt/later:/usr/local/bin:/usr/sbin:/usr/bin /usr/local/lib/k3s-backup/nightly.sh"
 [[ "$(uploads | wc -l)" -eq 3 && "$(checksum)" != "${before}" ]] || fail "expected the fourth backup to replace the first"
 
 step "A failed upload is not reported as a success, and is tried again"
