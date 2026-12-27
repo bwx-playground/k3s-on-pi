@@ -5,10 +5,10 @@
 
 ## Context
 
-The Ansible playbooks that prepare the Pi and install k3s used to live next to everything that runs on the
-cluster, in one private repository called `k3s-raspi`. They were a small part of it: about 8% of the lines outside the documentation. The two parts also change
-for different reasons. The platform changes often, through Argo CD. The node changes rarely, and a mistake can take
-down everything on it.
+The Ansible playbooks that prepare the Pi and install k3s used to live next to everything that runs on the cluster, in
+one private repository called `k3s-raspi`. They were a small part of it: about 8% of the lines outside the
+documentation. The two parts also change for different reasons. The platform changes often, through Argo CD. The node
+changes rarely, and a mistake can take down everything on it.
 
 Mixing them hid gaps in the node part: no pinned k3s version, no upgrade path, and no backup of the k3s datastore.
 
