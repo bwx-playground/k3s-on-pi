@@ -19,11 +19,14 @@ Mixing them hid gaps in the node part: no pinned k3s version, no upgrade path, a
    moving them would be risky. Nothing in Argo CD reads the Ansible files, so moving those is not.
 3. **Nothing here depends on the platform.** Where the node needs to know about it, such as the DNS name of a private
    registry, that is an optional variable, off by default.
-4. **The original files stay in `k3s-raspi`** until the ones here have been tested on real hardware.
+4. **The original files are removed from `k3s-raspi`** before the ones here have been tested on real hardware. Two
+   copies would drift apart, and git history keeps the old ones. Changed on 2026-12-27: they were going to stay until
+   that test.
 
 ## Consequences
 
 - Rebuilding the whole cluster takes two repositories, in order: this one, then the platform.
+- If the install here fails on a real Pi, the old files are in `k3s-raspi` at commit `a02884a`.
 - k3s runs with its built-in ingress and load balancer turned off for that platform. The setting has to be a variable,
   because other users of this repository may want them.
 
