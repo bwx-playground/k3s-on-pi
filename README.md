@@ -2,8 +2,8 @@
 
 Set up k3s on a Raspberry Pi with Ansible, then keep it upgraded, backed up and recoverable.
 
-> **Not tested on a real Pi yet**, only on a Debian 13 virtual machine. Use a spare SD card. Upgrades are
-> not here yet.
+> **Backups work on a real Pi 4.** Installing and restoring have only been tested on a Debian 13 virtual machine, so use a
+> spare SD card for those. Upgrades are not here yet.
 
 ## Scope
 

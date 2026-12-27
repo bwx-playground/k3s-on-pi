@@ -2,7 +2,7 @@
 
 From a blank SD card to a node that is `Ready`.
 
-> These steps have not been tested on a real Pi yet. Use a spare SD card.
+> The installation has only been tested on a Debian 13 virtual machine, not on a real Pi yet. Use a spare SD card.
 
 ## What you need
 
