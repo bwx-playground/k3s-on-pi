@@ -3,7 +3,8 @@
 A backup is one encrypted file on your computer. Making it does not stop k3s. Restoring it stops every workload for a
 few minutes.
 
-> Tested on a Debian 13 virtual machine, not on a real Pi yet.
+> **Backing up** works on a real Pi 4: a 73 MB database and 8 MB of volumes became a file of 19 MB. **Restoring** has only
+> been tested on a Debian 13 virtual machine. Try it on a spare SD card before you depend on it.
 
 | In the backup | Not in the backup |
 | - | - |
@@ -61,7 +62,8 @@ The Pi can upload a backup to Cloudflare R2 every night, around 03:00. It keeps 
 oldest one each time. If the job stops working, the last three copies stay. You can go back three days at most, so
 also make a backup on your computer before a risky change.
 
-> Tested with a stand-in for R2, not with R2 itself yet.
+> The upload to R2 and the call to the monitor work on a real Pi 4, started by hand. The timer and the bucket lock have
+> not been confirmed there yet.
 
 **In the Cloudflare dashboard, under R2:**
 
