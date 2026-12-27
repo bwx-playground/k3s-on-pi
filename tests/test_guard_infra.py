@@ -46,6 +46,8 @@ DENIED = [
     "./scripts/bootstrap.sh",
     "bash scripts/bootstrap.sh",
     "./scripts/enable-nightly-backup.sh",
+    "./scripts/upgrade.sh key.txt",
+    "./scripts/rollback.sh k3s.tar.gz.age key.txt",
     "ansible k3s_node -b -a reboot",
     "ansible k3s_node -m ansible.builtin.setup",
     # Reboot, stop k3s or delete data over SSH
@@ -98,6 +100,7 @@ ASKED = [
     "ansible-playbook -CD ansible/site.yml",
     "./scripts/bootstrap.sh --check",
     "./scripts/enable-nightly-backup.sh --check --diff",
+    "./scripts/upgrade.sh --check",
     "ssh pi 'journalctl -u k3s-backup'",
     "ssh pi",
     "ssh pi 'uptime; free -h; df -h'",

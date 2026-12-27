@@ -81,11 +81,11 @@ Running containers keep running, but the Kubernetes API is away for a moment.
 
 The playbook stops before it changes anything if it finds a k3s that:
 
-- **has a different version.** It does not upgrade k3s, because an upgrade needs [a backup](BACKUP.md) first.
+- **has a different version.** `bootstrap.sh` does not upgrade k3s, because an upgrade needs a backup first.
 - **was installed with command-line flags**, such as `--disable traefik`. Flags override the configuration file, so the
   two could disagree without any warning.
 
-There is no supported way to take over such an installation yet. The upgrade playbook will handle it.
+`./scripts/upgrade.sh` handles both. See [Upgrade k3s](UPGRADE.md).
 
 ## Undo
 

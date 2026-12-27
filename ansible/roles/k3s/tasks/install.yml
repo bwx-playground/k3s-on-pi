@@ -1,0 +1,14 @@
+---
+# The installer from the release itself, because the one at get.k3s.io changes over time.
+- name: Download the k3s installer
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
+    dest: "/root/k3s-install-{{ k3s_version }}.sh"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Run the k3s installer
+  ansible.builtin.command: "/root/k3s-install-{{ k3s_version }}.sh"
+  environment: "{{ {'INSTALL_K3S_VERSION': k3s_version} | combine(k3s_install_options | default({})) }}"
+  changed_when: true

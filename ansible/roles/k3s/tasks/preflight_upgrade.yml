@@ -1,0 +1,87 @@
+---
+# Everything that can stop an upgrade is checked here, before the backup and before any change.
+- name: Inspect the installed k3s
+  ansible.builtin.import_tasks: inspect.yml
+
+- name: Check that there is a k3s to upgrade
+  ansible.builtin.assert:
+    that: k3s_unit.stat.exists
+    fail_msg: k3s is not installed. Use ./scripts/bootstrap.sh to install it.
+    quiet: true
+
+- name: Check that the new version is not older
+  ansible.builtin.assert:
+    that: k3s_version_numbers >= k3s_installed_numbers
+    fail_msg: >-
+      Found k3s {{ k3s_installed_version }}, and k3s_version is the older {{ k3s_version }}.
+      To go back, use ./scripts/rollback.sh with a backup from that version. Nothing was changed.
+    quiet: true
+
+# https://kubernetes.io/releases/version-skew-policy/
+- name: Check that the upgrade does not skip a minor version
+  ansible.builtin.assert:
+    that:
+      - k3s_version_numbers[0] == k3s_installed_numbers[0]
+      - k3s_version_numbers[1] - k3s_installed_numbers[1] <= 1
+    fail_msg: >-
+      From k3s {{ k3s_installed_version }} to {{ k3s_version }} skips a minor version, which Kubernetes does not
+      support. Upgrade one minor version at a time. Nothing was changed.
+    quiet: true
+
+- name: Check that every command-line flag is known
+  ansible.builtin.assert:
+    that: k3s_flags_unknown | length == 0
+    fail_msg: >-
+      k3s was installed with flags that this playbook cannot move to the configuration file, so the upgrade would
+      lose them: {{ k3s_flags_unknown }}. Nothing was changed.
+    quiet: true
+
+# Otherwise the upgrade would install components that were left out until now, such as a second ingress.
+- name: Check that the inventory leaves out the same components as the flags
+  ansible.builtin.assert:
+    that: k3s_flags_disable == k3s_disable_list
+    fail_msg: >-
+      k3s now runs with these components left out: {{ k3s_flags_disable | join(',') | default('none', true) }}.
+      The inventory says: {{ k3s_disable_list | join(',') | default('none', true) }}.
+      Make k3s_disable in the inventory the same first. Nothing was changed.
+    quiet: true
+  when: k3s_flags | length > 0
+
+- name: Look for other k3s settings that the upgrade would lose
+  ansible.builtin.stat:
+    path: /etc/systemd/system/k3s.service.env
+  register: k3s_unit_env
+
+- name: Check that there are none
+  ansible.builtin.assert:
+    that: not k3s_unit_env.stat.exists or k3s_unit_env.stat.size == 0
+    fail_msg: >-
+      /etc/systemd/system/k3s.service.env is not empty. The k3s installer would clear it. Nothing was changed.
+    quiet: true
+
+- name: Look for an existing configuration file
+  ansible.builtin.command: grep -c "Managed by Ansible (k3s-on-pi)" /etc/rancher/k3s/config.yaml
+  register: k3s_config_managed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# grep returns 0 if the line is there, 1 if it is not, and 2 if there is no file.
+- name: Check that it is not somebody else's
+  ansible.builtin.assert:
+    that: k3s_config_managed.rc != 1
+    fail_msg: >-
+      /etc/rancher/k3s/config.yaml was not written by this playbook, and the upgrade would replace it.
+      Move its settings to the inventory, then remove the file. Nothing was changed.
+    quiet: true
+
+- name: Check that the node is Ready before the upgrade
+  ansible.builtin.command: /usr/local/bin/k3s kubectl wait --for=condition=Ready node --all --timeout=30s
+  changed_when: false
+  check_mode: false
+
+- name: Show the plan
+  ansible.builtin.debug:
+    msg: >-
+      k3s {{ k3s_installed_version }} -> {{ k3s_version }}.
+      Flags to move to the configuration file: {{ k3s_flags | default('none', true) }}

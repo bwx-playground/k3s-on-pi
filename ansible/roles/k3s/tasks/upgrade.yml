@@ -1,0 +1,45 @@
+---
+- name: Configure k3s
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  register: k3s_config
+
+# Without flags for the installer, the new service file has none either.
+- name: Upgrade k3s (restarts k3s)
+  ansible.builtin.include_tasks: install.yml
+  when: k3s_installed_version != k3s_version or k3s_flags | length > 0
+
+- name: Restart k3s if only its configuration changed
+  ansible.builtin.systemd_service:
+    name: k3s
+    state: restarted
+  when:
+    - k3s_config is changed
+    - k3s_installed_version == k3s_version
+    - k3s_flags | length == 0
+
+# The database still says Ready from before the restart, so wait for the new version too.
+- name: Wait until the node is Ready with the new version
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/k3s
+      - kubectl
+      - get
+      - nodes
+      - --output
+      - jsonpath={.items[0].status.nodeInfo.kubeletVersion} {.items[0].status.conditions[?(@.type=="Ready")].status}
+  register: k3s_node
+  until: k3s_node.stdout | default('') == k3s_version ~ ' True'
+  retries: 50
+  delay: 6
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Wait until cluster DNS runs
+  ansible.builtin.command: /usr/local/bin/k3s kubectl -n kube-system rollout status deployment/coredns --timeout=180s
+  changed_when: false
+  when: not ansible_check_mode

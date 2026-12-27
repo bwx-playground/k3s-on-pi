@@ -1,0 +1,16 @@
+---
+# Read from what tasks/inspect.yml found.
+k3s_installed_version: "{{ k3s_installed.stdout.split()[2] }}"
+
+# The flags in the service file, without quotes, line breaks and equals signs: --disable traefik --disable servicelb
+k3s_flags: >-
+  {{ ((k3s_unit_file.content | b64decode).split('ExecStart=') | last
+      | regex_findall('[A-Za-z0-9_.,:/@%+-]+'))[2:] | join(' ') }}
+k3s_flags_disable: >-
+  {{ k3s_flags | regex_findall('--disable ([^ ]+)') | join(',') | split(',') | select | unique | sort }}
+k3s_flags_unknown: "{{ k3s_flags | regex_replace('--(disable|write-kubeconfig-mode) [^ ]+', '') | trim }}"
+k3s_disable_list: "{{ k3s_disable | split(',') | map('trim') | select | unique | sort }}"
+
+# v1.36.2+k3s1 becomes [1, 36, 2, 3, 1], which sorts correctly.
+k3s_version_numbers: "{{ k3s_version | regex_findall('[0-9]+') | map('int') | list }}"
+k3s_installed_numbers: "{{ k3s_installed_version | regex_findall('[0-9]+') | map('int') | list }}"

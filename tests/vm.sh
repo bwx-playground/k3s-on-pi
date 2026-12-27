@@ -15,83 +15,15 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-vm=k3s-test
-config="${HOME}/.lima/${vm}/ssh.config"
-log="$(mktemp)"
-work="$(mktemp -d)"
-created=
+# shellcheck source=tests/vm-lib.sh
+source tests/vm-lib.sh
 
-step() { printf '\n=== %s\n' "$*"; }
-fail() { echo "FAILED: $*" >&2; exit 1; }
-# The machine reboots during the test, so do not reuse Lima's own connection to it.
-in_vm() { ssh -F "${config}" -o ControlPath=none "lima-${vm}" "$@"; }
-playbook() { ./scripts/bootstrap.sh -i tests/vm.ini "$@" 2>&1 | tee "${log}"; }
 nightly_playbook() {
   ./scripts/enable-nightly-backup.sh -i tests/vm.ini -e "backup_public_key=$(age-keygen -y "${work}/key")" \
     -e backup_r2_url=http://127.0.0.1:9000/bucket -e backup_ping_url=http://127.0.0.1:9001/ok "$@" 2>&1 | tee "${log}"
 }
 
-expect_changed() {
-  grep -qE "changed=$1 " "${log}" || fail "expected changed=$1"
-}
-
-expect_refusal() {
-  local message="$1"
-  shift
-  if playbook "$@"; then
-    fail "the playbook ran, but should have stopped"
-  fi
-  # Ansible may wrap the message over several lines.
-  grep -qF "${message}" <<< "$(tr -s '[:space:]' ' ' < "${log}")" || fail "expected the message: ${message}"
-  expect_changed 0
-}
-
-# A copy of the scripts, with an inventory and an ssh that lead to the virtual machine.
-script() { PATH="${work}/bin:${PATH}" "${work}/scripts/$1" "${@:2}"; }
-kube() { in_vm "sudo k3s kubectl -n backup-test $*"; }
-
-# What is in the volume, and which of the two test objects exist.
-expect_state() {
-  local marker="" objects
-  for _ in {1..40}; do
-    marker="$(kube exec deploy/app -- cat /data/marker 2> /dev/null)" && break
-    sleep 5
-  done
-  [[ "${marker}" == "$1" ]] || fail "expected '$1' in the volume, but found '${marker}'"
-  objects="$(kube get secret,configmap -o name | grep /test- || true)"
-  [[ "${objects}" == "$2" ]] || fail "expected only $2, but found: ${objects}"
-  echo "As expected: '$1' in the volume, and $2"
-}
-
-cleanup() {
-  local status=$?
-  trap - EXIT
-  rm -rf "${log}" "${work}"
-  if [[ -n "${created}" ]]; then
-    if [[ ${status} -ne 0 ]]; then
-      step "The last k3s log lines"
-      in_vm 'systemctl is-active k3s; sudo journalctl -u k3s -n 30 --no-pager' || true
-    fi
-    if [[ -n "${KEEP_VM:-}" ]]; then
-      echo "Kept the virtual machine. Delete it with: limactl delete --force ${vm}"
-    else
-      limactl delete --force "${vm}"
-    fi
-  fi
-  exit "${status}"
-}
-trap cleanup EXIT
-
-command -v limactl > /dev/null || fail "install Lima first: https://lima-vm.io"
-command -v age-keygen > /dev/null || fail "install age first: https://age-encryption.org"
-if grep -qx "${vm}" <<< "$(limactl list --quiet 2> /dev/null)"; then
-  fail "a virtual machine named ${vm} already exists. Delete it with: limactl delete --force ${vm}"
-fi
-
-step "Create the virtual machine"
-created=1
-# --plain leaves out the folders shared from this computer.
-limactl start --tty=false --name="${vm}" --cpus=2 --memory=2 --disk=10 --plain template:debian-13
+create_vm
 vm_hostname="$(in_vm hostname)"
 in_vm 'set -e
   echo "console=tty1 rootwait" | sudo tee /root/cmdline.txt > /dev/null
@@ -134,25 +66,12 @@ playbook -e k3s_disable=traefik,servicelb,metrics-server
 playbook > /dev/null
 
 step "Back up while k3s runs"
-mkdir "${work}/ansible" "${work}/bin"
-cp -R scripts "${work}/"
-printf '#!/bin/sh\nexec /usr/bin/ssh -F "%s" -o ControlPath=none "$@"\n' "${config}" > "${work}/bin/ssh"
-chmod +x "${work}/bin/ssh"
-age-keygen -o "${work}/key" 2> /dev/null
+create_project
 age-keygen -o "${work}/wrong-key" 2> /dev/null
-printf '%s\n' "pi_host=lima-${vm}" "pi_user=$(ssh -G -F "${config}" "lima-${vm}" | sed -n 's/^user //p')" \
-  "pi_ssh_key=${HOME}/.lima/_config/user" "backup_public_key=$(age-keygen -y "${work}/key")" \
-  > "${work}/ansible/inventory.ini"
-
-in_vm 'sudo k3s kubectl apply -f -' < tests/backup-test.yaml
-kube rollout status deploy/app --timeout=180s
-kube "exec deploy/app -- sh -c 'echo before > /data/marker'"
-kube create secret generic test-before --from-literal=key=value
-expect_state before secret/test-before
+create_workload
 before="$(in_vm systemctl show k3s -p MainPID)"
 script backup.sh "${work}/backups"
 backup="$(echo "${work}"/backups/*.age)"
-grep -q '^backup_public_key=age1pq1' "${work}/ansible/inventory.ini" || fail "this needs age 1.4 or later on this computer"
 script restore.sh --check "${backup}" "${work}/key"
 [[ "$(in_vm systemctl show k3s -p MainPID)" == "${before}" ]] || fail "the backup restarted k3s"
 
@@ -173,10 +92,7 @@ in_vm "sudo hostname ${vm_hostname}"
 in_vm 'test "$(sudo ls /var/lib/rancher)" = k3s' || fail "temporary files were left in /var/lib/rancher"
 
 step "Restore on the same system"
-kube "exec deploy/app -- sh -c 'echo after > /data/marker'"
-kube delete secret test-before
-kube create configmap test-after
-expect_state after configmap/test-after
+change_workload
 script restore.sh "${backup}" "${work}/key" <<< restore
 expect_state before secret/test-before
 

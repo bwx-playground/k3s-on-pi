@@ -27,6 +27,9 @@ FAKE_AGE = """#!/bin/sh
 case "$3" in *wrong) echo "no identity matched" >&2; exit 1 ;; esac
 cat "$4"
 """
+FAKE_ANSIBLE = """#!/bin/sh
+echo "$@" >> "$HOME/ansible.log"
+"""
 BACKUP_FILES = ("info", "node-password", "server/token", "server/db/state.db")
 UNDO_FOLDER = "/var/lib/rancher/k3s-before-restore.20270131-120000"
 
@@ -40,7 +43,7 @@ class ScriptsTest(unittest.TestCase):
         shutil.copytree(ROOT / "scripts", self.project / "scripts")
         (self.project / "ansible").mkdir()
         (self.home / "bin").mkdir()
-        for name, text in (("ssh", FAKE_SSH), ("age", FAKE_AGE)):
+        for name, text in (("ssh", FAKE_SSH), ("age", FAKE_AGE), ("ansible-playbook", FAKE_ANSIBLE)):
             fake = self.home / "bin" / name
             fake.write_text(text)
             fake.chmod(0o755)
@@ -129,7 +132,7 @@ class ScriptsTest(unittest.TestCase):
         with tarfile.open(path, "w:gz") as archive:
             for name in files:
                 source = self.home / "content"
-                source.write_text("host=pi\n")
+                source.write_text("host=pi\nversion=v1.36.2+k3s1\n")
                 archive.add(source, name)
         return str(path)
 
@@ -169,6 +172,29 @@ class ScriptsTest(unittest.TestCase):
                 self.assertEqual(self.ssh_log(), "")
         self.assertEqual(self.run_script("restore.sh", "--undo", UNDO_FOLDER, stdin="restore\n").returncode, 0)
         self.assertIn(f"apply {UNDO_FOLDER}", self.ssh_log())
+
+    def ansible_log(self):
+        log = self.home / "ansible.log"
+        return log.read_text().splitlines() if log.exists() else []
+
+    def test_rollback_needs_the_exact_word(self):
+        backup = self.write_backup()
+        for answer in ("", "yes\n", "restore\n"):
+            with self.subTest(answer=answer):
+                self.assertNotEqual(self.run_script("rollback.sh", backup, "key", stdin=answer).returncode, 0)
+                self.assertEqual((self.ansible_log(), self.ssh_log()), ([], ""))
+        result = self.run_script("rollback.sh", backup, "key", stdin="rollback\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.ansible_log(), ["ansible/rollback.yml -e k3s_version=v1.36.2+k3s1 -e k3s_backup_host=pi"])
+        self.assertIn("apply", self.ssh_log())
+
+    def test_upgrade_without_a_good_backup_stops_after_the_dry_run(self):
+        key = str(self.home / "key")
+        self.assertNotEqual(self.run_script("upgrade.sh", "missing", stdin="upgrade\n").returncode, 0)
+        self.assertEqual(self.ansible_log(), [])
+        # The fake Pi sends something that is not a complete backup.
+        self.assertNotEqual(self.run_script("upgrade.sh", key, stdin="upgrade\n").returncode, 0)
+        self.assertEqual(self.ansible_log(), ["--check ansible/upgrade.yml"])
 
     def test_verify_needs_an_explicit_kubeconfig(self):
         result = self.run_script("verify-cluster.sh")

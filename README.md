@@ -2,8 +2,8 @@
 
 Set up k3s on a Raspberry Pi with Ansible, then keep it upgraded, backed up and recoverable.
 
-> **Backups work on a real Pi 4.** Installing and restoring have only been tested on a Debian 13 virtual machine, so use a
-> spare SD card for those. Upgrades are not here yet.
+> **Backups work on a real Pi 4.** Installing, restoring and upgrading have only been tested on a Debian 13 virtual
+> machine, so use a spare SD card for those.
 
 ## Scope
 
@@ -28,7 +28,7 @@ cp ansible/inventory.ini.example ansible/inventory.ini   # then fill it in
 ./scripts/bootstrap.sh                                   # can reboot the Pi
 ```
 
-Once it runs, [back it up](docs/BACKUP.md).
+Once it runs, [back it up](docs/BACKUP.md). Later, [upgrade k3s](docs/UPGRADE.md).
 
 Something wrong? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
@@ -43,13 +43,15 @@ Something wrong? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 | [scripts/backup.sh](scripts/backup.sh) | Saves an encrypted backup on your computer |
 | [scripts/enable-nightly-backup.sh](scripts/enable-nightly-backup.sh) | Makes the Pi upload a backup to Cloudflare R2 every night |
 | [scripts/restore.sh](scripts/restore.sh) | **Replaces the cluster** with a backup, or undoes that |
+| [scripts/upgrade.sh](scripts/upgrade.sh) | Makes a backup, then upgrades k3s |
+| [scripts/rollback.sh](scripts/rollback.sh) | Puts back an older k3s **and the backup** from before the upgrade |
 | [scripts/teardown.sh](scripts/teardown.sh) | Uninstalls k3s and **deletes the cluster** |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents. `CLAUDE.md` imports it |
 | `.agents/skills/` | `review-ansible-change` and `diagnose-node`. `.claude/skills/` links to them |
 | [.claude/settings.json](.claude/settings.json) | Claude Code permissions and hooks |
 | [.claude/hooks/guard_infra.py](.claude/hooks/guard_infra.py) | Stops an agent from changing the Pi or reading its credentials |
 | [examples/k8s-readonly-access/](examples/k8s-readonly-access/README.md) | A read-only cluster identity for agents |
-| [docs/](docs) | Setup, backup, troubleshooting, decisions and a runbook template |
+| [docs/](docs) | Setup, backup, upgrades, troubleshooting, decisions and a runbook template |
 | [tests/](tests) | Tests for the scripts, the guard and the AI configuration |
 
 ## Develop
@@ -65,14 +67,15 @@ To run the playbook for real without a Pi, install [Lima](https://lima-vm.io) an
 [age](https://age-encryption.org), and run:
 
 ```bash
-make test-vm
+make test-vm           # install, back up and restore
+make test-vm-upgrade   # upgrade and roll back
 ```
 
-This creates a Debian 13 virtual machine with 2 CPUs, 2 GB of memory and a disk of up to 10 GB, and deletes it at the
-end. It took about 17 minutes on an M4 Mac. It tests the install, a second run, a changed setting, the smoke test, a
-backup, a restore on the same and on a new system, nightly backups to a stand-in for R2, and that an unexpected k3s is
-left alone. It cannot test the Pi's firmware, `rpi-swap`, heat or the SD card, and it leaves out the optional local
-DNS.
+Each creates a Debian 13 virtual machine with 2 CPUs, 2 GB of memory and a disk of up to 10 GB, and deletes it at the
+end. `make test-vm` took about 18 minutes on an M4 Mac, and `make test-vm-upgrade` about 14. It tests the install, a
+second run, a changed setting, the smoke test, a backup, a restore on the same and on a new system, nightly backups to
+a stand-in for R2, and that an unexpected k3s is left alone. It cannot test the Pi's firmware, `rpi-swap`, heat or the
+SD card, and it leaves out the optional local DNS.
 
 ## Working with an AI agent
 
@@ -85,7 +88,7 @@ In VS Code, open this folder itself, not its parent. Claude Code loads the guard
 | Run a playbook on a test machine, with an inventory under `tests/` | Asks you |
 | Run a playbook on the Pi, or a one-off `ansible` command | Blocks it |
 | Reboot the Pi, stop k3s or delete files on it | Blocks it |
-| Run `backup.sh`, `restore.sh`, `teardown.sh` or `get-kubeconfig.sh` | Blocks it |
+| Run `backup.sh`, `restore.sh`, `rollback.sh`, `teardown.sh` or `get-kubeconfig.sh` | Blocks it |
 | Read k3s credentials, or decrypt a backup | Blocks it |
 
 You can still run all of these in your own terminal. The guard catches mistakes. It is not a security boundary, and

@@ -17,22 +17,9 @@
     mode: "0600"
   notify: Restart k3s
 
-# The installer from the release itself, because the one at get.k3s.io changes over time.
-- name: Download the k3s installer
-  ansible.builtin.get_url:
-    url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
-    dest: /root/k3s-install.sh
-    owner: root
-    group: root
-    mode: "0700"
-  when: not k3s_unit.stat.exists
-
 - name: Install k3s
-  ansible.builtin.command:
-    cmd: /root/k3s-install.sh
-    creates: /etc/systemd/system/k3s.service
-  environment:
-    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+  ansible.builtin.include_tasks: install.yml
+  when: not k3s_unit.stat.exists
 
 - name: Start k3s now and at boot
   ansible.builtin.systemd_service:
