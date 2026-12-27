@@ -1,4 +1,4 @@
-# Something to back up. tests/vm.sh writes to the volume and adds a Secret.
+# Something to back up. tests/vm/install-and-backup.sh writes to the volume and adds a Secret.
 apiVersion: v1
 kind: Namespace
 metadata:

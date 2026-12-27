@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by the scripts in this folder. Source it, do not run it.
+# Shared by the scripts in the folders next to it. Source it, do not run it.
 # shellcheck disable=SC2034  # The scripts that source this file use its variables.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

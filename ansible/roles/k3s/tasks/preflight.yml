@@ -9,7 +9,7 @@
     that: k3s_installed_version == k3s_version
     fail_msg: >-
       Found k3s {{ k3s_installed_version }}, but k3s_version is {{ k3s_version }}.
-      This playbook does not upgrade k3s. Use ./scripts/upgrade.sh for that. Nothing was changed.
+      This playbook does not upgrade k3s. Use ./scripts/upgrade/upgrade.sh for that. Nothing was changed.
     quiet: true
   when: k3s_unit.stat.exists
 
@@ -19,6 +19,6 @@
     that: k3s_flags | length == 0
     fail_msg: >-
       This k3s was installed with command-line flags, which override the configuration file that this
-      playbook writes. ./scripts/upgrade.sh can move them there. See docs/UPGRADE.md. Nothing was changed.
+      playbook writes. ./scripts/upgrade/upgrade.sh can move them there. See docs/UPGRADE.md. Nothing was changed.
     quiet: true
   when: k3s_unit.stat.exists

@@ -35,7 +35,7 @@ Set `pi_host`, `pi_user` and `pi_ssh_key`. Git ignores this file. The optional s
 ## 3. Do a dry run
 
 ```bash
-./scripts/bootstrap.sh --check --diff
+./scripts/setup/bootstrap.sh --check --diff
 ```
 
 This changes nothing. It shows what the next step would do, except for the packages it would install.
@@ -43,7 +43,7 @@ This changes nothing. It shows what the next step would do, except for the packa
 ## 4. Install
 
 ```bash
-./scripts/bootstrap.sh
+./scripts/setup/bootstrap.sh
 ```
 
 **This can reboot the Pi.** On a new SD card, expect one reboot. The playbook:
@@ -60,9 +60,9 @@ Run it again to check the result. The second run should report `changed=0`.
 ## 5. Use the cluster
 
 ```bash
-./scripts/get-kubeconfig.sh
+./scripts/setup/get-kubeconfig.sh
 export KUBECONFIG=~/.kube/config-k3s-on-pi
-./scripts/verify-cluster.sh
+./scripts/setup/verify-cluster.sh
 ```
 
 The kubeconfig gives full control of the cluster, so treat it like a password. `verify-cluster.sh` starts a small web
@@ -74,8 +74,8 @@ server, fetches a page from it by service name, and deletes both.
 
 ## Change a setting later
 
-Change it in the inventory and run `./scripts/bootstrap.sh` again. A change to the k3s configuration **restarts k3s**.
-Running containers keep running, but the Kubernetes API is away for a moment.
+Change it in the inventory and run `./scripts/setup/bootstrap.sh` again. A change to the k3s configuration
+**restarts k3s**. Running containers keep running, but the Kubernetes API is away for a moment.
 
 ## Existing k3s
 
@@ -85,12 +85,12 @@ The playbook stops before it changes anything if it finds a k3s that:
 - **was installed with command-line flags**, such as `--disable traefik`. Flags override the configuration file, so the
   two could disagree without any warning.
 
-`./scripts/upgrade.sh` handles both. See [Upgrade k3s](UPGRADE.md).
+`./scripts/upgrade/upgrade.sh` handles both. See [Upgrade k3s](UPGRADE.md).
 
 ## Undo
 
 - **The last run:** put the old value back in the inventory and run the playbook again.
 - **Boot settings:** the playbook saves the previous `/boot/firmware/cmdline.txt` and `/etc/fstab` next to the original,
   with a date in the name. Swap comes back when you delete `/etc/rpi/swap.conf.d/90-disable-swap.conf` and reboot.
-- **Everything:** `./scripts/teardown.sh` uninstalls k3s. **It deletes the cluster and all its data**, and asks first.
-  [Back up](BACKUP.md) before you run it.
+- **Everything:** `./scripts/setup/teardown.sh` uninstalls k3s. **It deletes the cluster and all its data**, and asks
+  first. [Back up](BACKUP.md) before you run it.

@@ -36,7 +36,7 @@ check() {
     [[ -s "${from}/${file}" ]] || die "the backup is incomplete: ${file} is missing"
   done
   [[ -x "${k3s}" && -x /usr/local/bin/k3s-killall.sh && -f /etc/systemd/system/k3s.service ]] \
-    || die "install k3s first, with ./scripts/bootstrap.sh"
+    || die "install k3s first, with ./scripts/setup/bootstrap.sh"
   command -v sqlite3 > /dev/null || die "sqlite3 is missing on the Pi. Install it: sudo apt install sqlite3"
   [[ "$(info "${from}" version)" == "$(installed_version)" ]] \
     || die "the backup is from k3s $(info "${from}" version), but this machine has $(installed_version)"
@@ -90,7 +90,7 @@ apply() {
   fi
 
   version="$(data_version)"
-  undo="To go back: ./scripts/restore.sh --undo ${aside}"
+  undo="To go back: ./scripts/backup/restore.sh --undo ${aside}"
   if [[ "${version}" != "$(installed_version)" ]]; then
     undo="It is from k3s ${version}, so the k3s that is installed now cannot use it."
   fi
@@ -106,7 +106,7 @@ apply() {
 
   say "Starting k3s. This can take a few minutes..."
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  # scripts/rollback.sh leaves k3s disabled until its data is back.
+  # scripts/upgrade/rollback.sh leaves k3s disabled until its data is back.
   systemctl enable --quiet k3s
   systemctl start --no-block k3s
   if ! wait_until_ready "${since}"; then

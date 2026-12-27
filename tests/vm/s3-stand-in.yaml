@@ -1,4 +1,5 @@
-# Stands in for Cloudflare R2 in tests/vm.sh. It checks signatures and checksums, but has no bucket lock.
+# Stands in for Cloudflare R2 in tests/vm/install-and-backup.sh. It checks signatures and
+# checksums, but has no bucket lock.
 apiVersion: v1
 kind: Pod
 metadata:

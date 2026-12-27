@@ -67,7 +67,7 @@ class ScriptsTest(unittest.TestCase):
         return log.read_text() if log.exists() else ""
 
     def test_kubeconfig_points_to_the_pi_and_is_private(self):
-        result = self.run_script("get-kubeconfig.sh")
+        result = self.run_script("setup/get-kubeconfig.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
         saved = self.home / ".kube/config-k3s-on-pi"
         self.assertEqual(saved.read_text(), "server: https://192.0.2.10:6443\n")
@@ -78,21 +78,21 @@ class ScriptsTest(unittest.TestCase):
         saved = self.home / ".kube/config-k3s-on-pi"
         saved.parent.mkdir()
         saved.write_text("old")
-        self.assertNotEqual(self.run_script("get-kubeconfig.sh", FAKE_SSH_EXIT="1").returncode, 0)
+        self.assertNotEqual(self.run_script("setup/get-kubeconfig.sh", FAKE_SSH_EXIT="1").returncode, 0)
         self.assertEqual(saved.read_text(), "old")
         self.assertEqual(list(saved.parent.iterdir()), [saved])
 
     def test_default_kubeconfig_is_never_replaced(self):
-        result = self.run_script("get-kubeconfig.sh", str(self.home / ".kube/config"))
+        result = self.run_script("setup/get-kubeconfig.sh", str(self.home / ".kube/config"))
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.ssh_log(), "")
 
     def test_teardown_needs_the_exact_word(self):
         for answer in ("", "y\n", "Teardown\n"):
             with self.subTest(answer=answer):
-                self.assertNotEqual(self.run_script("teardown.sh", stdin=answer).returncode, 0)
+                self.assertNotEqual(self.run_script("setup/teardown.sh", stdin=answer).returncode, 0)
                 self.assertEqual(self.ssh_log(), "")
-        self.assertEqual(self.run_script("teardown.sh", stdin="teardown\n").returncode, 0)
+        self.assertEqual(self.run_script("setup/teardown.sh", stdin="teardown\n").returncode, 0)
         self.assertIn("k3s-uninstall.sh", self.ssh_log())
 
     def test_incomplete_inventory_stops_before_connecting(self):
@@ -103,13 +103,13 @@ class ScriptsTest(unittest.TestCase):
         ):
             with self.subTest(changes=changes):
                 self.write_inventory(**changes)
-                result = self.run_script("teardown.sh", stdin="teardown\n")
+                result = self.run_script("setup/teardown.sh", stdin="teardown\n")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
                 self.assertEqual(self.ssh_log(), "")
 
     def test_backup_is_private_and_complete_or_absent(self):
-        result = self.run_script("backup.sh")
+        result = self.run_script("backup/backup.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
         [saved] = (self.home / "k3s-backups").iterdir()
         self.assertRegex(saved.name, r"^k3s-\d{8}-\d{6}\.tar\.gz\.age$")
@@ -117,14 +117,14 @@ class ScriptsTest(unittest.TestCase):
         saved.unlink()
         for env in ({"FAKE_SSH_EXIT": "1"}, {"FAKE_BACKUP": "not encrypted"}):
             with self.subTest(env=env):
-                self.assertNotEqual(self.run_script("backup.sh", **env).returncode, 0)
+                self.assertNotEqual(self.run_script("backup/backup.sh", **env).returncode, 0)
                 self.assertEqual(list(saved.parent.iterdir()), [])
 
     def test_backup_needs_a_public_key(self):
         for key in ("", "age1CHANGEME", "AGE-SECRET-KEY-1ABC", "age1abc;reboot"):
             with self.subTest(key=key):
                 self.write_inventory(backup_public_key=key)
-                self.assertNotEqual(self.run_script("backup.sh").returncode, 0)
+                self.assertNotEqual(self.run_script("backup/backup.sh").returncode, 0)
                 self.assertEqual(self.ssh_log(), "")
 
     def write_backup(self, files=BACKUP_FILES):
@@ -137,18 +137,18 @@ class ScriptsTest(unittest.TestCase):
         return str(path)
 
     def test_restore_check_stays_on_this_computer(self):
-        result = self.run_script("restore.sh", "--check", self.write_backup(), "key")
+        result = self.run_script("backup/restore.sh", "--check", self.write_backup(), "key")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("host=pi", result.stdout)
         self.assertEqual(self.ssh_log(), "")
 
     def test_restore_rejects_a_bad_backup_before_connecting(self):
         good = self.write_backup()
-        self.assertNotEqual(self.run_script("restore.sh", good, "wrong", stdin="restore\n").returncode, 0)
+        self.assertNotEqual(self.run_script("backup/restore.sh", good, "wrong", stdin="restore\n").returncode, 0)
         for missing in BACKUP_FILES:
             with self.subTest(missing=missing):
                 bad = self.write_backup([name for name in BACKUP_FILES if name != missing])
-                result = self.run_script("restore.sh", bad, "key", stdin="restore\n")
+                result = self.run_script("backup/restore.sh", bad, "key", stdin="restore\n")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{missing} is missing", result.stderr)
         self.assertEqual(self.ssh_log(), "")
@@ -157,20 +157,20 @@ class ScriptsTest(unittest.TestCase):
         backup = self.write_backup()
         for answer in ("", "yes\n", "Restore\n"):
             with self.subTest(answer=answer):
-                self.assertNotEqual(self.run_script("restore.sh", backup, "key", stdin=answer).returncode, 0)
+                self.assertNotEqual(self.run_script("backup/restore.sh", backup, "key", stdin=answer).returncode, 0)
                 self.assertNotIn("apply", self.ssh_log())
                 self.assertIn("rm -rf /var/lib/rancher/k3s-restore.abc123", self.ssh_log().splitlines()[-1])
-        result = self.run_script("restore.sh", backup, "key", stdin="restore\n")
+        result = self.run_script("backup/restore.sh", backup, "key", stdin="restore\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("apply /var/lib/rancher/k3s-restore.abc123", self.ssh_log().splitlines()[-1])
 
     def test_undo_accepts_only_a_folder_that_restore_made(self):
         for folder in ("/", "/var/lib/rancher/k3s", f"{UNDO_FOLDER}/..", f"{UNDO_FOLDER};reboot"):
             with self.subTest(folder=folder):
-                result = self.run_script("restore.sh", "--undo", folder, stdin="restore\n")
+                result = self.run_script("backup/restore.sh", "--undo", folder, stdin="restore\n")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(self.ssh_log(), "")
-        self.assertEqual(self.run_script("restore.sh", "--undo", UNDO_FOLDER, stdin="restore\n").returncode, 0)
+        self.assertEqual(self.run_script("backup/restore.sh", "--undo", UNDO_FOLDER, stdin="restore\n").returncode, 0)
         self.assertIn(f"apply {UNDO_FOLDER}", self.ssh_log())
 
     def ansible_log(self):
@@ -181,23 +181,23 @@ class ScriptsTest(unittest.TestCase):
         backup = self.write_backup()
         for answer in ("", "yes\n", "restore\n"):
             with self.subTest(answer=answer):
-                self.assertNotEqual(self.run_script("rollback.sh", backup, "key", stdin=answer).returncode, 0)
+                self.assertNotEqual(self.run_script("upgrade/rollback.sh", backup, "key", stdin=answer).returncode, 0)
                 self.assertEqual((self.ansible_log(), self.ssh_log()), ([], ""))
-        result = self.run_script("rollback.sh", backup, "key", stdin="rollback\n")
+        result = self.run_script("upgrade/rollback.sh", backup, "key", stdin="rollback\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.ansible_log(), ["ansible/rollback.yml -e k3s_version=v1.36.2+k3s1 -e k3s_backup_host=pi"])
         self.assertIn("apply", self.ssh_log())
 
     def test_upgrade_without_a_good_backup_stops_after_the_dry_run(self):
         key = str(self.home / "key")
-        self.assertNotEqual(self.run_script("upgrade.sh", "missing", stdin="upgrade\n").returncode, 0)
+        self.assertNotEqual(self.run_script("upgrade/upgrade.sh", "missing", stdin="upgrade\n").returncode, 0)
         self.assertEqual(self.ansible_log(), [])
         # The fake Pi sends something that is not a complete backup.
-        self.assertNotEqual(self.run_script("upgrade.sh", key, stdin="upgrade\n").returncode, 0)
+        self.assertNotEqual(self.run_script("upgrade/upgrade.sh", key, stdin="upgrade\n").returncode, 0)
         self.assertEqual(self.ansible_log(), ["--check ansible/upgrade.yml"])
 
     def test_verify_needs_an_explicit_kubeconfig(self):
-        result = self.run_script("verify-cluster.sh")
+        result = self.run_script("setup/verify-cluster.sh")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("set KUBECONFIG", result.stderr)
 

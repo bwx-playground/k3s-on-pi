@@ -24,13 +24,13 @@ k3s_version=v1.36.8+k3s1
 Then look at the plan. This changes nothing:
 
 ```bash
-./scripts/upgrade.sh --check
+./scripts/upgrade/upgrade.sh --check
 ```
 
 ## 3. Upgrade
 
 ```bash
-./scripts/upgrade.sh ~/.config/k3s-on-pi/backup-key.txt
+./scripts/upgrade/upgrade.sh ~/.config/k3s-on-pi/backup-key.txt
 ```
 
 The script:
@@ -63,7 +63,7 @@ A newer k3s changes the database, so going back needs the older k3s **and** the 
 line of `upgrade.sh` shows the exact command:
 
 ```bash
-./scripts/rollback.sh <backup> ~/.config/k3s-on-pi/backup-key.txt
+./scripts/upgrade/rollback.sh <backup> ~/.config/k3s-on-pi/backup-key.txt
 ```
 
 Everything that changed after the backup is moved aside on the Pi, not deleted. Only the newer k3s can read it, so

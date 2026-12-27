@@ -1,5 +1,5 @@
 ---
-# Run this with scripts/upgrade.sh, which makes a backup first.
+# Run this with scripts/upgrade/upgrade.sh, which makes a backup first.
 - name: Upgrade k3s
   hosts: k3s_node
   become: true

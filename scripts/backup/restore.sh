@@ -3,20 +3,20 @@ set -euo pipefail
 
 # Replaces the cluster on the Pi with a backup. Every workload stops for a few minutes.
 #
-#   ./scripts/restore.sh --check <backup> <private key file>   # opens the backup, does not connect to the Pi
-#   ./scripts/restore.sh <backup> <private key file>           # for real
-#   ./scripts/restore.sh --undo <folder on the Pi>             # goes back to the data from before a restore
+#   ./scripts/backup/restore.sh --check <backup> <private key file>   # opens the backup, does not connect to the Pi
+#   ./scripts/backup/restore.sh <backup> <private key file>           # for real
+#   ./scripts/backup/restore.sh --undo <folder on the Pi>             # goes back to the data from before a restore
 #
 # The private key stays on this computer. See docs/BACKUP.md.
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 usage() { sed -n 's/^#   //p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 
 decrypt() { age --decrypt -i "${key}" "${backup}"; }
 
 on_pi() {
-  "${SSH[@]}" "${PI_TARGET}" "sudo -n bash -s -- $*" < "${REPO_ROOT}/scripts/on-pi/restore.sh"
+  "${SSH[@]}" "${PI_TARGET}" "sudo -n bash -s -- $*" < "${REPO_ROOT}/scripts/backup/on-pi/restore.sh"
 }
 
 check_backup() {

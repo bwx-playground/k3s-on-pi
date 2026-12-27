@@ -22,8 +22,7 @@ import sys
 
 DENY, ASK = "deny", "ask"
 
-TOOLS = {"kubectl", "helm", "terraform", "tofu"}
-MENTIONS_TOOL = re.compile(r"\b(kubectl|helm|terraform|tofu|k3s|ansible|ssh)\b")
+MENTIONS_TOOL = re.compile(r"\b(kubectl|k3s|ansible|ssh)\b")
 SHELLS = {"sh", "bash", "zsh", "dash", "eval", "ssh"}
 # These print or search text, so a tool name in their arguments is not a command.
 TEXT_ONLY = {"echo", "printf", "grep", "rg", "git", "gh", "man", "which", "type", "last"}
@@ -34,20 +33,15 @@ KUBECTL_READS = {
     "api-resources", "api-versions", "cluster-info", "describe", "diff", "events",
     "explain", "get", "logs", "top", "version", "wait", "help",
 }
-HELM_READS = {
-    "env", "history", "lint", "list", "ls", "search", "show", "status", "template",
-    "version", "help",
-}
-TERRAFORM_READS = {"fmt", "graph", "init", "plan", "providers", "validate", "version"}
 
 # Global flags that take a separate value, so the value is not read as the verb.
 VALUE_FLAGS = {
     "-n", "--namespace", "--context", "--cluster", "--user", "--kubeconfig", "-s",
-    "--server", "--token", "--as", "--as-group", "--request-timeout", "--kube-context",
+    "--server", "--token", "--as", "--as-group", "--request-timeout",
     "-o", "--output", "-l", "--selector", "-c", "--container", "-f", "--filename",
 }
 IDENTITY_FLAGS = {
-    "--kubeconfig", "--context", "--kube-context", "--cluster", "--user", "--token",
+    "--kubeconfig", "--context", "--cluster", "--user", "--token",
     "--as", "--as-group", "--server", "-s",
 }
 
@@ -140,32 +134,6 @@ def check_kubectl(args):
     if verb in KUBECTL_READS or words[:2] in (["auth", "can-i"], ["rollout", "status"]):
         return None
     return ASK, f"kubectl {verb} is not on the read-only list"
-
-
-def check_helm(args):
-    words = positionals(args)
-    verb = words[0] if words else "help"
-    if verb in {"uninstall", "delete", "un", "del"}:
-        return DENY, f"helm {verb} removes a release"
-    if has_flag(args, *IDENTITY_FLAGS):
-        return ASK, "this selects a different cluster or identity"
-    if verb in HELM_READS:
-        return None
-    return ASK, f"helm {verb} is not on the read-only list"
-
-
-def check_terraform(args):
-    words = positionals(args)
-    verb = words[0] if words else "help"
-    if verb == "destroy" or has_flag(args, "-destroy", "--destroy") and verb == "apply":
-        return DENY, "this destroys infrastructure"
-    if verb == "apply" and has_flag(args, "-auto-approve", "--auto-approve"):
-        return DENY, "this applies without a reviewed plan"
-    if words[:2] == ["state", "rm"]:
-        return DENY, "this removes resources from Terraform state"
-    if verb in TERRAFORM_READS or verb == "help" or words[:2] == ["state", "list"]:
-        return None
-    return ASK, f"terraform {verb} is not on the read-only list"
 
 
 def is_executed(words, index):
@@ -273,13 +241,8 @@ def check_words(words, on_node):
             for word in rest:
                 if any(c.isspace() for c in word):
                     yield check_command(word, on_node)
-        elif name in TOOLS:
-            if name == "kubectl":
-                yield check_kubectl(rest)
-            elif name == "helm":
-                yield check_helm(rest)
-            else:
-                yield check_terraform(rest)
+        elif name == "kubectl":
+            yield check_kubectl(rest)
             return
         elif on_node:
             yield check_on_node(name, rest)

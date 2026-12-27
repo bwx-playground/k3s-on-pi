@@ -6,13 +6,13 @@ test:
 
 # Not part of check: they create a virtual machine and need Lima. Run one at a time.
 test-vm:
-	tests/vm.sh
+	tests/vm/install-and-backup.sh
 
 test-vm-upgrade:
-	tests/vm-upgrade.sh
+	tests/vm/upgrade-and-rollback.sh
 
 lint-ansible:
 	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint
 
 lint-shell:
-	shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/on-pi/*.sh tests/*.sh examples/k8s-readonly-access/*.sh
+	shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/*/*.sh scripts/backup/on-pi/*.sh tests/vm/*.sh examples/k8s-readonly-access/*.sh

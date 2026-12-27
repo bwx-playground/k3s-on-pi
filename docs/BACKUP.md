@@ -40,14 +40,14 @@ which start with `age1pq1`. The public key is about 2,000 characters long, on on
 ## 2. Back up now
 
 ```bash
-./scripts/backup.sh
+./scripts/backup/backup.sh
 ```
 
 This saves `~/k3s-backups/k3s-<date>-<time>.tar.gz.age`. Then check that you can open it. This does not connect to the
 Pi:
 
 ```bash
-./scripts/restore.sh --check ~/k3s-backups/<file> ~/.config/k3s-on-pi/backup-key.txt
+./scripts/backup/restore.sh --check ~/k3s-backups/<file> ~/.config/k3s-on-pi/backup-key.txt
 ```
 
 Make a backup before you upgrade k3s or change the Pi. Nothing deletes old backups, so do that yourself.
@@ -97,8 +97,8 @@ backup_ping_url=https://hc-ping.com/<id>
 ```
 
 ```bash
-./scripts/enable-nightly-backup.sh --check --diff   # dry run
-./scripts/enable-nightly-backup.sh
+./scripts/backup/enable-nightly-backup.sh --check --diff   # dry run
+./scripts/backup/enable-nightly-backup.sh
 ```
 
 **Test it once** on the Pi:
@@ -119,7 +119,7 @@ The Pi needs the same hostname and the same k3s version as the backup. `restore.
 anything, and shows them with `--check`.
 
 ```bash
-./scripts/restore.sh ~/k3s-backups/<file> ~/.config/k3s-on-pi/backup-key.txt
+./scripts/backup/restore.sh ~/k3s-backups/<file> ~/.config/k3s-on-pi/backup-key.txt
 ```
 
 For a nightly backup, first download the file from the Cloudflare dashboard. The dashboard shows when each was made.
@@ -142,7 +142,7 @@ them.
 1. Follow [Set up a Pi](SETUP.md), with the **same hostname** as before. If the backup is from an older k3s, first set
    `k3s_version` in the inventory to the version that `--check` shows.
 2. Restore the backup.
-3. Run `./scripts/get-kubeconfig.sh`, because the certificates in the backup replace the new ones.
+3. Run `./scripts/setup/get-kubeconfig.sh`, because the certificates in the backup replace the new ones.
 4. **Only now** turn on nightly backups again. If you do it before the restore, the empty cluster replaces your
    backups.
 
@@ -151,7 +151,7 @@ them.
 The last lines of `restore.sh` show the exact command:
 
 ```bash
-./scripts/restore.sh --undo /var/lib/rancher/k3s-before-restore.<date>-<time>
+./scripts/backup/restore.sh --undo /var/lib/rancher/k3s-before-restore.<date>-<time>
 ```
 
 This moves the restored data aside in the same way, so nothing is lost.
