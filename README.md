@@ -5,6 +5,22 @@ Set up k3s on a Raspberry Pi with Ansible, then keep it upgraded, backed up and 
 > **Backups work on a real Pi 4.** Installing, restoring and upgrading have only been tested on a Debian 13 virtual
 > machine, so use a spare SD card for those.
 
+## How it works
+
+![A map of your computer, the Raspberry Pi and Cloudflare R2. It plays five processes in a loop: install, back up, upgrade, roll back and restore. The table below has the same steps.](docs/assets/architecture.svg)
+
+You run a script on your computer. Ansible, or a script sent over SSH, then makes the changes on the Pi.
+
+| | Run | What happens |
+| - | - | - |
+| **Install** | `bootstrap.sh` | Ansible connects to the Pi, turns on cgroups and turns off swap, which can reboot it. Then it installs one exact version of k3s |
+| **Back up** | nothing, or `backup.sh` | Every night around 03:00, the Pi copies the k3s data, encrypts it and uploads it to R2, which keeps the last three. A monitor warns you when backups stop coming. `backup.sh` saves one on your computer instead |
+| **Upgrade** | `upgrade.sh` | A dry run checks the plan, and a new backup goes to your computer. After you confirm, Ansible installs the newer k3s. Pods keep running |
+| **Roll back** | `rollback.sh` | Ansible stops everything and installs the older k3s. The data from before the upgrade goes back in, and k3s starts |
+| **Restore** | `restore.sh` | Your computer opens the backup and sends it to the Pi, which checks it. k3s stops, the current data moves aside, and the backup takes its place |
+
+The Pi has only the public key, so it can create backups but not open them. The private key never leaves your computer.
+
 ## Scope
 
 It starts with a blank SD card and ends when `kubectl get nodes` shows the node as `Ready`.

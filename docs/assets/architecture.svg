@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 764" role="img" aria-labelledby="t d">
+  <title id="t">How k3s-on-pi works</title>
+  <desc id="d">Three places: your computer with the scripts, Ansible, the private key and backups; the Raspberry Pi with k3s, its data and the nightly backup; and Cloudflare R2 with a monitor. Five processes play one after the other: install, back up, upgrade, roll back and restore. The README describes the steps of each one in text.</desc>
+  <!-- One loop is 60 seconds: 5 processes of 4 steps, 3 seconds each. "at" is the second at which something starts.
+       w1 to w10 show an element for that many steps. Without animation, the picture shows a healthy node. -->
+  <style>
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    svg { --t: 0; }
+    .w1, .w2, .w4, .w7, .w10, .lit, .tab, .go, .trip { animation: 60s linear infinite; animation-delay: calc((var(--at) - var(--t) - 60) * 1s); }
+    .w1 { animation-name: w1; } .w2 { animation-name: w2; } .w4 { animation-name: w4; } .w7 { animation-name: w7; } .w10 { animation-name: w10; }
+    .lit { animation-name: lit; } .tab { animation-name: tab; } .go { animation-name: go; } .trip { animation-name: trip; }
+    .w1, .w2, .w4, .w7, .w10, .go, .trip { opacity: 0; }
+    .still { opacity: 1; }
+    .running { animation: alive 60s linear infinite; animation-delay: calc((0 - var(--t)) * 1s); }
+    .pods { animation: pods 60s linear infinite; animation-delay: calc((0 - var(--t)) * 1s); }
+    .fan { transform-origin: 733px 533px; animation: spin 1.6s linear infinite; }
+    @keyframes w1 { 0% { opacity: 0; } .5%, 4.7% { opacity: 1; } 5%, 100% { opacity: 0; } }
+    @keyframes w2 { 0% { opacity: 0; } .5%, 9.7% { opacity: 1; } 10%, 100% { opacity: 0; } }
+    @keyframes w4 { 0% { opacity: 0; } .5%, 19.7% { opacity: 1; } 20%, 100% { opacity: 0; } }
+    @keyframes w7 { 0% { opacity: 0; } .5%, 34.7% { opacity: 1; } 35%, 100% { opacity: 0; } }
+    @keyframes w10 { 0% { opacity: 0; } .5%, 49.7% { opacity: 1; } 50%, 100% { opacity: 0; } }
+    @keyframes lit { 0% { opacity: .5; } .5%, 4.7% { opacity: 1; } 5%, 100% { opacity: .5; } }
+    @keyframes tab { 0% { opacity: .4; } .5%, 19.7% { opacity: 1; } 20%, 100% { opacity: .4; } }
+    @keyframes go { 0% { opacity: 0; transform: none; } .5% { opacity: 1; transform: none; animation-timing-function: ease-in-out; } 4% { opacity: 1; transform: translate(var(--dx), var(--dy)); } 4.7% { opacity: 1; transform: translate(var(--dx), var(--dy)); } 5%, 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
+    @keyframes trip { 0% { opacity: 0; transform: none; } .4% { opacity: 1; transform: none; } 2.4% { opacity: 1; transform: translate(var(--dx), var(--dy)); } 4.6% { opacity: 1; transform: none; } 5%, 100% { opacity: 0; transform: none; } }
+    @keyframes alive { 0%, 14.5% { opacity: .25; } 15%, 64.7% { opacity: 1; } 65%, 74.7% { opacity: .25; } 75%, 89.7% { opacity: 1; } 90%, 94.7% { opacity: .25; } 95%, 99.7% { opacity: 1; } 100% { opacity: .25; } }
+    @keyframes pods { 0%, 79.7% { opacity: 1; } 80%, 94.7% { opacity: .15; } 95%, 100% { opacity: 1; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <g id="lock"><path d="M-7 -3V-8A7 7 0 0 1 7 -8V-3" fill="none" stroke="#8ab4f8" stroke-width="3"/><rect x="-12" y="-4" width="24" height="18" rx="4" fill="#8ab4f8"/><circle cy="5" r="3" fill="#0b0e11"/></g>
+    <g id="data"><path d="M-12 -9V9C-12 16 12 16 12 9V-9" fill="#f2cc60"/><ellipse cy="-9" rx="12" ry="5" fill="#fff3bf"/></g>
+    <g id="key" fill="none" stroke="#f2cc60" stroke-width="3"><circle cx="-7" r="6"/><path d="M-1 0H14M9 0V6M14 0V5"/></g>
+  </defs>
+  <rect x="1" y="1" width="998" height="762" rx="14" fill="#111418" stroke="#2b3138" stroke-width="2"/>
+  <text x="28" y="50" font-size="34" fill="#d7dce1" font-weight="700">k3s-on-pi</text>
+  <text x="236" y="49" font-size="16" fill="#9aa4ae">one Raspberry Pi, set up and looked after from your computer</text>
+
+  <!-- The five processes -->
+  <g class="tab" style="--at:0"><rect x="24.0" y="70" width="182" height="36" rx="9" fill="#0b0e11" stroke="#7ee787" stroke-width="2"/><text x="115.0" y="94" font-size="17" fill="#d7dce1" text-anchor="middle">1 Install</text></g>
+  <g class="tab" style="--at:12"><rect x="216.5" y="70" width="182" height="36" rx="9" fill="#0b0e11" stroke="#8ab4f8" stroke-width="2"/><text x="307.5" y="94" font-size="17" fill="#d7dce1" text-anchor="middle">2 Back up</text></g>
+  <g class="tab" style="--at:24"><rect x="409.0" y="70" width="182" height="36" rx="9" fill="#0b0e11" stroke="#f2cc60" stroke-width="2"/><text x="500.0" y="94" font-size="17" fill="#d7dce1" text-anchor="middle">3 Upgrade</text></g>
+  <g class="tab" style="--at:36"><rect x="601.5" y="70" width="182" height="36" rx="9" fill="#0b0e11" stroke="#ffa657" stroke-width="2"/><text x="692.5" y="94" font-size="17" fill="#d7dce1" text-anchor="middle">4 Roll back</text></g>
+  <g class="tab" style="--at:48"><rect x="794.0" y="70" width="182" height="36" rx="9" fill="#0b0e11" stroke="#d2a8ff" stroke-width="2"/><text x="885.0" y="94" font-size="17" fill="#d7dce1" text-anchor="middle">5 Restore</text></g>
+
+  <!-- Your computer -->
+  <rect x="24" y="126" width="290" height="434" rx="12" fill="#171c22" stroke="#3a424b" stroke-width="2"/>
+  <text x="40" y="152" font-size="17" fill="#d7dce1" font-weight="700">Your computer</text>
+  <rect x="40" y="166" width="258" height="42" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/>
+  <rect x="40" y="220" width="258" height="42" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/>
+  <text x="54" y="247" font-size="16" fill="#d7dce1">inventory.ini: settings</text>
+  <rect x="40" y="274" width="258" height="126" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/>
+  <text x="54" y="300" font-size="16" fill="#d7dce1" font-weight="700">Ansible</text>
+  <text x="54" y="332" font-size="15" fill="#9aa4ae">its roles change the Pi</text>
+  <rect x="52" y="350" width="72" height="34" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="88.0" y="373" font-size="16" fill="#d7dce1" text-anchor="middle">pi_os</text>
+  <rect x="134" y="350" width="58" height="34" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="163.0" y="373" font-size="16" fill="#d7dce1" text-anchor="middle">k3s</text>
+  <rect x="202" y="350" width="84" height="34" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="244.0" y="373" font-size="16" fill="#d7dce1" text-anchor="middle">backup</text>
+  <rect x="40" y="412" width="258" height="134" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/>
+  <use href="#key" x="68" y="436"/><text x="92" y="442" font-size="16" fill="#d7dce1">private key,</text><text x="92" y="464" font-size="15" fill="#9aa4ae">never leaves here</text>
+  <use href="#lock" x="66" y="508"/><text x="92" y="508" font-size="16" fill="#d7dce1">encrypted backups</text><text x="92" y="530" font-size="15" fill="#9aa4ae">in ~/k3s-backups</text>
+  <g class="w4 still" style="--at:0"><text x="54" y="193" font-size="16" fill="#7ee787">$ ./bootstrap.sh</text><text x="284" y="300" font-size="16" fill="#7ee787" text-anchor="end">site.yml</text></g>
+  <g class="w4" style="--at:12"><text x="54" y="193" font-size="16" fill="#8ab4f8">(nothing to run)</text><text x="284" y="300" font-size="16" fill="#8ab4f8" text-anchor="end">backup.yml</text></g>
+  <g class="w4" style="--at:24"><text x="54" y="193" font-size="16" fill="#f2cc60">$ ./upgrade.sh</text><text x="284" y="300" font-size="16" fill="#f2cc60" text-anchor="end">upgrade.yml</text></g>
+  <g class="w4" style="--at:36"><text x="54" y="193" font-size="16" fill="#ffa657">$ ./rollback.sh</text><text x="284" y="300" font-size="16" fill="#ffa657" text-anchor="end">rollback.yml</text></g>
+  <g class="w4" style="--at:48"><text x="54" y="193" font-size="16" fill="#d2a8ff">$ ./restore.sh</text><text x="284" y="300" font-size="16" fill="#9aa4ae" text-anchor="end">not used</text></g>
+
+  <!-- Connections -->
+  <g stroke="#565e66" stroke-width="3" stroke-dasharray="3 7" stroke-linecap="round" fill="none"><path d="M300 367L406 300M300 367L406 533M300 500L406 406M754 480H844M770 240H844"/></g>
+  <text x="353" y="250" font-size="15" fill="#9aa4ae" text-anchor="middle">SSH</text><text x="807" y="222" font-size="15" fill="#9aa4ae" text-anchor="middle">ping</text><text x="807" y="450" font-size="15" fill="#9aa4ae" text-anchor="middle">HTTPS</text>
+
+  <!-- Raspberry Pi -->
+  <rect x="392" y="126" width="376" height="434" rx="12" fill="#0f3d1d" stroke="#7ee787" stroke-width="2"/>
+  <text x="408" y="152" font-size="17" fill="#d7dce1" font-weight="700">Raspberry Pi</text>
+  <rect x="408" y="166" width="344" height="188" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/>
+  <text x="422" y="190" font-size="14" fill="#9aa4ae">k3s: all of Kubernetes in one program</text>
+  <g class="running">
+    <path d="M560 226H600M490 248V268M560 288H600" stroke="#9aa4ae" stroke-width="2"/>
+    <rect x="422" y="206" width="138" height="42" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="491" y="233" font-size="16" fill="#d7dce1" text-anchor="middle">API server</text>
+    <rect x="600" y="206" width="138" height="42" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="669" y="233" font-size="16" fill="#d7dce1" text-anchor="middle">SQLite</text>
+    <rect x="422" y="268" width="138" height="42" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="491" y="295" font-size="16" fill="#d7dce1" text-anchor="middle">containerd</text>
+    <g class="pods">
+      <rect x="600" y="268" width="38" height="42" rx="7" fill="#1f5c32" stroke="#7ee787" stroke-width="2"/><text x="619" y="294" font-size="14" fill="#d7dce1" text-anchor="middle">pod</text>
+      <rect x="650" y="268" width="38" height="42" rx="7" fill="#1f5c32" stroke="#7ee787" stroke-width="2"/><text x="669" y="294" font-size="14" fill="#d7dce1" text-anchor="middle">pod</text>
+      <rect x="700" y="268" width="38" height="42" rx="7" fill="#1f5c32" stroke="#7ee787" stroke-width="2"/><text x="719" y="294" font-size="14" fill="#d7dce1" text-anchor="middle">pod</text>
+    </g>
+    <text x="491" y="336" font-size="14" fill="#9aa4ae" text-anchor="middle">runs the pods</text><text x="669" y="336" font-size="14" fill="#9aa4ae" text-anchor="middle">your workloads</text>
+  </g>
+  <rect x="408" y="366" width="344" height="80" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/>
+  <text x="422" y="389" font-size="14" fill="#9aa4ae">/var/lib/rancher/k3s</text>
+  <rect x="422" y="400" width="102" height="34" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="473.0" y="423" font-size="16" fill="#d7dce1" text-anchor="middle">database</text>
+  <rect x="534" y="400" width="86" height="34" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="577.0" y="423" font-size="16" fill="#d7dce1" text-anchor="middle">token</text>
+  <rect x="630" y="400" width="108" height="34" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><text x="684.0" y="423" font-size="16" fill="#d7dce1" text-anchor="middle">volumes</text>
+  <rect x="408" y="458" width="166" height="44" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/><text x="491" y="486" font-size="16" fill="#d7dce1" text-anchor="middle">03:00 timer</text>
+  <rect x="586" y="458" width="166" height="44" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/><text x="669" y="486" font-size="16" fill="#d7dce1" text-anchor="middle">age encrypts</text>
+  <rect x="408" y="516" width="344" height="34" rx="8" fill="#0b0e11" stroke="#3a424b" stroke-width="2"/><text x="422" y="538" font-size="15" fill="#d7dce1">Debian 13: cgroups on, swap off</text>
+  <circle cx="733" cy="533" r="13" fill="#111418"/><g class="fan" stroke="#9aa4ae" stroke-width="5" stroke-linecap="round"><path d="M733 525V541M726 529L740 537M740 529L726 537"/></g>
+  <!-- What the node says about itself -->
+  <g class="w2" style="--at:0"><text x="752" y="152" font-size="16" fill="#9aa4ae" text-anchor="end">● no k3s yet</text></g>
+  <g class="w1" style="--at:6"><text x="752" y="152" font-size="16" fill="#f2cc60" text-anchor="end">● installing</text></g>
+  <g class="w7 still" style="--at:9"><text x="752" y="152" font-size="16" fill="#7ee787" text-anchor="end">● 1.36 Ready</text></g>
+  <g class="w1" style="--at:30"><text x="752" y="152" font-size="16" fill="#f2cc60" text-anchor="end">● upgrading</text></g>
+  <g class="w1" style="--at:33"><text x="752" y="152" font-size="16" fill="#7ee787" text-anchor="end">● 1.37 Ready</text></g>
+  <g class="w1" style="--at:36"><text x="752" y="152" font-size="16" fill="#ff7b72" text-anchor="end">● 1.37 broken</text></g>
+  <g class="w2" style="--at:39"><text x="752" y="152" font-size="16" fill="#f2cc60" text-anchor="end">● stopped</text></g>
+  <g class="w1" style="--at:45"><text x="752" y="152" font-size="16" fill="#7ee787" text-anchor="end">● 1.36 Ready</text></g>
+  <g class="w2" style="--at:48"><text x="752" y="152" font-size="16" fill="#9aa4ae" text-anchor="end">● 1.36, no data</text></g>
+  <g class="w1" style="--at:54"><text x="752" y="152" font-size="16" fill="#f2cc60" text-anchor="end">● stopped</text></g>
+  <g class="w1" style="--at:57"><text x="752" y="152" font-size="16" fill="#7ee787" text-anchor="end">● 1.36 Ready</text></g>
+  <g class="w2" style="--at:42"><text x="740" y="389" font-size="14" fill="#f2cc60" text-anchor="end">old data kept</text></g>
+  <g class="w2" style="--at:54"><text x="740" y="389" font-size="14" fill="#f2cc60" text-anchor="end">old data kept</text></g>
+
+  <!-- Outside your home -->
+  <rect x="846" y="126" width="130" height="160" rx="12" fill="#171c22" stroke="#3a424b" stroke-width="2"/><text x="911" y="152" font-size="16" fill="#d7dce1" text-anchor="middle" font-weight="700">Monitor</text>
+  <path d="M862 200H890L899 178L912 222L922 200H960" fill="none" stroke="#7ee787" stroke-width="3" stroke-linejoin="round"/>
+  <text x="911" y="250" font-size="14" fill="#9aa4ae" text-anchor="middle">no ping?</text><text x="911" y="269" font-size="14" fill="#9aa4ae" text-anchor="middle">it warns you</text>
+  <rect x="846" y="300" width="130" height="260" rx="12" fill="#171c22" stroke="#3a424b" stroke-width="2"/><text x="911" y="327" font-size="16" fill="#d7dce1" text-anchor="middle" font-weight="700">Cloudflare</text><text x="911" y="348" font-size="16" fill="#d7dce1" text-anchor="middle" font-weight="700">R2</text><text x="911" y="372" font-size="14" fill="#9aa4ae" text-anchor="middle">last 3 nights</text>
+  <rect x="862" y="388" width="98" height="44" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><use href="#lock" x="911" y="408"/>
+  <rect x="862" y="442" width="98" height="44" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><use href="#lock" x="911" y="462"/>
+  <rect x="862" y="496" width="98" height="44" rx="7" fill="#1d242b" stroke="#3a424b" stroke-width="2"/><use href="#lock" x="911" y="516"/>
+
+  <!-- What each step touches -->
+  <g class="w1" style="--at:0" fill="none" stroke="#7ee787" stroke-width="4"><rect x="40" y="166" width="258" height="42" rx="8"/><rect x="40" y="220" width="258" height="42" rx="8"/></g>
+  <g class="w1" style="--at:3" fill="none" stroke="#7ee787" stroke-width="4"><rect x="52" y="350" width="72" height="34" rx="8"/><rect x="408" y="516" width="344" height="34" rx="8"/></g>
+  <g class="w1" style="--at:6" fill="none" stroke="#7ee787" stroke-width="4"><rect x="134" y="350" width="58" height="34" rx="8"/><rect x="408" y="166" width="344" height="188" rx="8"/></g>
+  <g class="w1" style="--at:9" fill="none" stroke="#7ee787" stroke-width="4"><rect x="422" y="206" width="138" height="42" rx="8"/><rect x="600" y="206" width="138" height="42" rx="8"/><rect x="422" y="268" width="138" height="42" rx="8"/><rect x="596" y="264" width="146" height="50" rx="8"/></g>
+  <g class="w1" style="--at:12" fill="none" stroke="#8ab4f8" stroke-width="4"><rect x="408" y="458" width="166" height="44" rx="8"/></g>
+  <g class="w1" style="--at:15" fill="none" stroke="#8ab4f8" stroke-width="4"><rect x="408" y="366" width="344" height="80" rx="8"/></g>
+  <g class="w1" style="--at:18" fill="none" stroke="#8ab4f8" stroke-width="4"><rect x="586" y="458" width="166" height="44" rx="8"/></g>
+  <g class="w1" style="--at:21" fill="none" stroke="#8ab4f8" stroke-width="4"><rect x="846" y="300" width="130" height="260" rx="8"/><rect x="846" y="126" width="130" height="160" rx="8"/></g>
+  <g class="w1" style="--at:24" fill="none" stroke="#f2cc60" stroke-width="4"><rect x="40" y="220" width="258" height="42" rx="8"/><rect x="408" y="166" width="344" height="188" rx="8"/></g>
+  <g class="w1" style="--at:27" fill="none" stroke="#f2cc60" stroke-width="4"><rect x="586" y="458" width="166" height="44" rx="8"/><rect x="40" y="412" width="258" height="134" rx="8"/></g>
+  <g class="w1" style="--at:30" fill="none" stroke="#f2cc60" stroke-width="4"><rect x="134" y="350" width="58" height="34" rx="8"/><rect x="408" y="166" width="344" height="188" rx="8"/></g>
+  <g class="w1" style="--at:33" fill="none" stroke="#f2cc60" stroke-width="4"><rect x="596" y="264" width="146" height="50" rx="8"/></g>
+  <g class="w1" style="--at:36" fill="none" stroke="#ffa657" stroke-width="4"><rect x="40" y="412" width="258" height="134" rx="8"/></g>
+  <g class="w1" style="--at:39" fill="none" stroke="#ffa657" stroke-width="4"><rect x="134" y="350" width="58" height="34" rx="8"/><rect x="408" y="166" width="344" height="188" rx="8"/></g>
+  <g class="w1" style="--at:42" fill="none" stroke="#ffa657" stroke-width="4"><rect x="408" y="366" width="344" height="80" rx="8"/></g>
+  <g class="w1" style="--at:45" fill="none" stroke="#ffa657" stroke-width="4"><rect x="596" y="264" width="146" height="50" rx="8"/></g>
+  <g class="w1" style="--at:48" fill="none" stroke="#d2a8ff" stroke-width="4"><rect x="40" y="412" width="258" height="134" rx="8"/></g>
+  <g class="w1" style="--at:51" fill="none" stroke="#d2a8ff" stroke-width="4"><rect x="408" y="366" width="344" height="80" rx="8"/></g>
+  <g class="w1" style="--at:54" fill="none" stroke="#d2a8ff" stroke-width="4"><rect x="408" y="166" width="344" height="188" rx="8"/><rect x="408" y="366" width="344" height="80" rx="8"/></g>
+  <g class="w1" style="--at:57" fill="none" stroke="#d2a8ff" stroke-width="4"><rect x="408" y="366" width="344" height="80" rx="8"/><rect x="596" y="264" width="146" height="50" rx="8"/></g>
+
+  <!-- What moves: a dot is a change by Ansible, a lock is an encrypted backup, a cylinder is opened data -->
+  <g class="go" style="--at:3; --dx:106px; --dy:166px"><g transform="translate(300 367)"><circle r="9" fill="#7ee787"/></g></g>
+  <g class="go" style="--at:6; --dx:106px; --dy:-67px"><g transform="translate(300 367)"><circle r="9" fill="#7ee787"/></g></g>
+  <g class="go" style="--at:15; --dx:89px; --dy:63px"><g transform="translate(580 417)"><use href="#data"/></g></g>
+  <g class="go" style="--at:21; --dx:100px; --dy:0px"><g transform="translate(754 476)"><use href="#lock"/></g></g>
+  <g class="go" style="--at:21; --dx:78px; --dy:0px"><g transform="translate(770 240)"><circle r="6" fill="#7ee787"/></g></g>
+  <g class="trip" style="--at:24; --dx:106px; --dy:-67px"><g transform="translate(300 367)"><circle r="9" fill="#f2cc60"/></g></g>
+  <g class="go" style="--at:27; --dx:-300px; --dy:30px"><g transform="translate(586 476)"><use href="#lock"/></g></g>
+  <g class="go" style="--at:30; --dx:106px; --dy:-67px"><g transform="translate(300 367)"><circle r="9" fill="#f2cc60"/></g></g>
+  <g class="go" style="--at:39; --dx:106px; --dy:-67px"><g transform="translate(300 367)"><circle r="9" fill="#ffa657"/></g></g>
+  <g class="go" style="--at:42; --dx:120px; --dy:-94px"><g transform="translate(300 500)"><use href="#data"/></g></g>
+  <g class="go" style="--at:51; --dx:120px; --dy:-94px"><g transform="translate(300 500)"><use href="#data"/></g></g>
+
+  <!-- The steps in words -->
+  <rect x="24" y="576" width="952" height="170" rx="12" fill="#171c22" stroke="#3a424b" stroke-width="2"/>
+  <g class="w4 still" style="--at:0">
+    <text x="44" y="606" font-size="18" font-weight="700" fill="#7ee787">Install<tspan font-weight="400" font-size="16" fill="#9aa4ae">: bootstrap.sh</tspan></text>
+    <g class="lit" style="--at:0"><text x="44" y="636" font-size="17" fill="#7ee787">1</text><text x="70" y="636" font-size="17" fill="#d7dce1">Ansible reads your inventory and connects to the Pi over SSH</text></g>
+    <g class="lit" style="--at:3"><text x="44" y="664" font-size="17" fill="#7ee787">2</text><text x="70" y="664" font-size="17" fill="#d7dce1">The pi_os role turns on cgroups and turns off swap. This can reboot the Pi</text></g>
+    <g class="lit" style="--at:6"><text x="44" y="692" font-size="17" fill="#7ee787">3</text><text x="70" y="692" font-size="17" fill="#d7dce1">The k3s role writes config.yaml and installs one exact version of k3s</text></g>
+    <g class="lit" style="--at:9"><text x="44" y="720" font-size="17" fill="#7ee787">4</text><text x="70" y="720" font-size="17" fill="#d7dce1">k3s keeps its state in SQLite, and runs your pods with containerd</text></g>
+  </g>
+  <g class="w4" style="--at:12">
+    <text x="44" y="606" font-size="18" font-weight="700" fill="#8ab4f8">Back up<tspan font-weight="400" font-size="16" fill="#9aa4ae">: every night around 03:00</tspan></text>
+    <g class="lit" style="--at:12"><text x="44" y="636" font-size="17" fill="#8ab4f8">1</text><text x="70" y="636" font-size="17" fill="#d7dce1">A timer on the Pi starts the backup. Your computer can be off</text></g>
+    <g class="lit" style="--at:15"><text x="44" y="664" font-size="17" fill="#8ab4f8">2</text><text x="70" y="664" font-size="17" fill="#d7dce1">It copies the database, token and volumes while k3s keeps running</text></g>
+    <g class="lit" style="--at:18"><text x="44" y="692" font-size="17" fill="#8ab4f8">3</text><text x="70" y="692" font-size="17" fill="#d7dce1">age encrypts the copy with your public key, so the Pi cannot open it again</text></g>
+    <g class="lit" style="--at:21"><text x="44" y="720" font-size="17" fill="#8ab4f8">4</text><text x="70" y="720" font-size="17" fill="#d7dce1">R2 keeps the last three. The monitor warns you when backups stop coming</text></g>
+  </g>
+  <g class="w4" style="--at:24">
+    <text x="44" y="606" font-size="18" font-weight="700" fill="#f2cc60">Upgrade<tspan font-weight="400" font-size="16" fill="#9aa4ae">: upgrade.sh</tspan></text>
+    <g class="lit" style="--at:24"><text x="44" y="636" font-size="17" fill="#f2cc60">1</text><text x="70" y="636" font-size="17" fill="#d7dce1">A dry run checks that this upgrade is possible</text></g>
+    <g class="lit" style="--at:27"><text x="44" y="664" font-size="17" fill="#f2cc60">2</text><text x="70" y="664" font-size="17" fill="#d7dce1">A new backup goes to your computer, and your private key checks that it opens</text></g>
+    <g class="lit" style="--at:30"><text x="44" y="692" font-size="17" fill="#f2cc60">3</text><text x="70" y="692" font-size="17" fill="#d7dce1">You type &quot;upgrade&quot;, and Ansible installs the newer k3s</text></g>
+    <g class="lit" style="--at:33"><text x="44" y="720" font-size="17" fill="#f2cc60">4</text><text x="70" y="720" font-size="17" fill="#d7dce1">Your pods kept running. Only the Kubernetes API was away, for about a minute</text></g>
+  </g>
+  <g class="w4" style="--at:36">
+    <text x="44" y="606" font-size="18" font-weight="700" fill="#ffa657">Roll back<tspan font-weight="400" font-size="16" fill="#9aa4ae">: rollback.sh</tspan></text>
+    <g class="lit" style="--at:36"><text x="44" y="636" font-size="17" fill="#ffa657">1</text><text x="70" y="636" font-size="17" fill="#d7dce1">Your private key opens the backup from before the upgrade</text></g>
+    <g class="lit" style="--at:39"><text x="44" y="664" font-size="17" fill="#ffa657">2</text><text x="70" y="664" font-size="17" fill="#d7dce1">Ansible stops everything and installs the older k3s, but does not start it</text></g>
+    <g class="lit" style="--at:42"><text x="44" y="692" font-size="17" fill="#ffa657">3</text><text x="70" y="692" font-size="17" fill="#d7dce1">The newer data moves aside, and the data from the backup goes in</text></g>
+    <g class="lit" style="--at:45"><text x="44" y="720" font-size="17" fill="#ffa657">4</text><text x="70" y="720" font-size="17" fill="#d7dce1">The older k3s starts, and your pods come back</text></g>
+  </g>
+  <g class="w4" style="--at:48">
+    <text x="44" y="606" font-size="18" font-weight="700" fill="#d2a8ff">Restore<tspan font-weight="400" font-size="16" fill="#9aa4ae">: restore.sh</tspan></text>
+    <g class="lit" style="--at:48"><text x="44" y="636" font-size="17" fill="#d2a8ff">1</text><text x="70" y="636" font-size="17" fill="#d7dce1">Your private key opens the backup, on your computer</text></g>
+    <g class="lit" style="--at:51"><text x="44" y="664" font-size="17" fill="#d2a8ff">2</text><text x="70" y="664" font-size="17" fill="#d7dce1">The data goes to the Pi over SSH, and is checked before anything stops</text></g>
+    <g class="lit" style="--at:54"><text x="44" y="692" font-size="17" fill="#d2a8ff">3</text><text x="70" y="692" font-size="17" fill="#d7dce1">k3s stops, and the current data moves aside. Nothing is deleted</text></g>
+    <g class="lit" style="--at:57"><text x="44" y="720" font-size="17" fill="#d2a8ff">4</text><text x="70" y="720" font-size="17" fill="#d7dce1">The backup goes in, k3s starts, and your pods come back</text></g>
+  </g>
+</svg>
