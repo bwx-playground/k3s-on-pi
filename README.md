@@ -1,5 +1,7 @@
 # k3s-on-pi
 
+![A looping animation: an SD card goes into a Raspberry Pi and k3s becomes Ready, encrypted backups leave the Pi, an upgrade breaks, and a backup brings the node back.](docs/assets/lifecycle.svg)
+
 Set up k3s on a Raspberry Pi with Ansible, then keep it upgraded, backed up and recoverable.
 
 > **Backups work on a real Pi 4.** Installing, restoring and upgrading have only been tested on a Debian 13 virtual
