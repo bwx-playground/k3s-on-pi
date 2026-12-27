@@ -4,7 +4,7 @@ set -euo pipefail
 # DESTRUCTIVE: uninstalls k3s from the Pi and deletes the whole cluster, including the data in its volumes.
 # Never call this from another script.
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 load_pi
 
 echo "This uninstalls k3s on ${PI_TARGET}. It deletes every workload and all data stored in the cluster."

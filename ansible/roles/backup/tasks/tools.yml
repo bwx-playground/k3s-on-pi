@@ -1,4 +1,5 @@
 ---
+# Also part of site.yml, because a restore on a new Pi needs these before nightly backups are on.
 # Skipped in a dry run, which cannot refresh an empty package list on a new system.
 - name: Install the packages that backups need
   ansible.builtin.apt:

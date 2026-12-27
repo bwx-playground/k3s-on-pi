@@ -12,7 +12,7 @@ step() { printf '\n=== %s\n' "$*"; }
 fail() { echo "FAILED: $*" >&2; exit 1; }
 # The machine reboots during the test, so do not reuse Lima's own connection to it.
 in_vm() { ssh -F "${config}" -o ControlPath=none "lima-${vm}" "$@"; }
-playbook() { ./scripts/bootstrap.sh -i tests/vm.ini "$@" 2>&1 | tee "${log}"; }
+playbook() { ./scripts/setup/bootstrap.sh -i tests/vm/vm.ini "$@" 2>&1 | tee "${log}"; }
 
 expect_changed() {
   grep -qE "changed=$1 " "${log}" || fail "expected changed=$1"
@@ -95,7 +95,7 @@ create_project() {
 
 # A pod with a volume, and a Secret. See expect_state.
 create_workload() {
-  in_vm 'sudo k3s kubectl apply -f -' < tests/backup-test.yaml
+  in_vm 'sudo k3s kubectl apply -f -' < tests/vm/workload.yaml
   kube rollout status deploy/app --timeout=180s
   kube "exec deploy/app -- sh -c 'echo before > /data/marker'"
   kube create secret generic test-before --from-literal=key=value

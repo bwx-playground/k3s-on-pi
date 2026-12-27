@@ -3,9 +3,9 @@ set -euo pipefail
 
 # Copies the admin kubeconfig from the Pi to this computer. It gives full control of the cluster.
 #
-#   ./scripts/get-kubeconfig.sh [file]      # default: ~/.kube/config-k3s-on-pi
+#   ./scripts/setup/get-kubeconfig.sh [file]      # default: ~/.kube/config-k3s-on-pi
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 load_pi
 
 dest="${1:-${HOME}/.kube/config-k3s-on-pi}"

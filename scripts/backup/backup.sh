@@ -3,12 +3,12 @@ set -euo pipefail
 
 # Saves an encrypted backup of the cluster on this computer. k3s keeps running.
 #
-#   ./scripts/backup.sh            # to ~/k3s-backups
-#   ./scripts/backup.sh <folder>
+#   ./scripts/backup/backup.sh            # to ~/k3s-backups
+#   ./scripts/backup/backup.sh <folder>
 #
 # See docs/BACKUP.md for what it contains, and how to create the key.
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 load_pi
 
 public_key="$(inventory_value backup_public_key)"
@@ -25,7 +25,7 @@ trap 'rm -f "${file}.partial"' EXIT
 
 echo "Backing up ${PI_HOST}..."
 "${SSH[@]}" "${PI_TARGET}" "sudo -n bash -s -- ${public_key}" \
-  < "${REPO_ROOT}/scripts/on-pi/backup.sh" > "${file}.partial"
+  < "${REPO_ROOT}/scripts/backup/on-pi/backup.sh" > "${file}.partial"
 
 header=age-encryption.org/v1
 if [[ "$(head -c "${#header}" "${file}.partial" | tr -d '\0')" != "${header}" ]]; then
@@ -35,4 +35,4 @@ fi
 mv "${file}.partial" "${file}"
 
 echo "Saved $(du -h "${file}" | cut -f 1) to ${file}"
-echo "Check that you can open it: ./scripts/restore.sh --check ${file} <private key file>"
+echo "Check that you can open it: ./scripts/backup/restore.sh --check ${file} <private key file>"

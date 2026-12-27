@@ -40,8 +40,8 @@ It starts with a blank SD card and ends when `kubectl get nodes` shows the node 
 
 ```bash
 cp ansible/inventory.ini.example ansible/inventory.ini   # then fill it in
-./scripts/bootstrap.sh --check --diff                    # dry run
-./scripts/bootstrap.sh                                   # can reboot the Pi
+./scripts/setup/bootstrap.sh --check --diff              # dry run
+./scripts/setup/bootstrap.sh                             # can reboot the Pi
 ```
 
 Once it runs, [back it up](docs/BACKUP.md). Later, [upgrade k3s](docs/UPGRADE.md).
@@ -52,22 +52,16 @@ Something wrong? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 | Path | Purpose |
 | - | - |
-| [ansible/](ansible/site.yml) | The playbook. Role `pi_os` prepares the system, and role `k3s` installs k3s. [backup.yml](ansible/backup.yml) sets up nightly backups |
-| [scripts/bootstrap.sh](scripts/bootstrap.sh) | Runs the playbook |
-| [scripts/get-kubeconfig.sh](scripts/get-kubeconfig.sh) | Copies the admin kubeconfig to your computer |
-| [scripts/verify-cluster.sh](scripts/verify-cluster.sh) | Checks that the cluster can run and reach a service |
-| [scripts/backup.sh](scripts/backup.sh) | Saves an encrypted backup on your computer |
-| [scripts/enable-nightly-backup.sh](scripts/enable-nightly-backup.sh) | Makes the Pi upload a backup to Cloudflare R2 every night |
-| [scripts/restore.sh](scripts/restore.sh) | **Replaces the cluster** with a backup, or undoes that |
-| [scripts/upgrade.sh](scripts/upgrade.sh) | Makes a backup, then upgrades k3s |
-| [scripts/rollback.sh](scripts/rollback.sh) | Puts back an older k3s **and the backup** from before the upgrade |
-| [scripts/teardown.sh](scripts/teardown.sh) | Uninstalls k3s and **deletes the cluster** |
+| [scripts/setup/](scripts/setup) | `bootstrap.sh` installs k3s, `get-kubeconfig.sh` copies the admin kubeconfig to your computer, and `verify-cluster.sh` checks that the cluster works. `teardown.sh` **deletes the cluster**. Guide: [Set up](docs/SETUP.md) |
+| [scripts/backup/](scripts/backup) | `backup.sh` saves a backup on your computer, and `enable-nightly-backup.sh` makes the Pi upload one every night. `restore.sh` **replaces the cluster** with a backup, or undoes that. Guide: [Back up](docs/BACKUP.md) |
+| [scripts/upgrade/](scripts/upgrade) | `upgrade.sh` makes a backup, then upgrades k3s. `rollback.sh` puts back the older k3s **and that backup**. Guide: [Upgrade](docs/UPGRADE.md) |
+| [ansible/](ansible/site.yml) | One playbook each for install, nightly backups, upgrade and rollback. Role `pi_os` prepares the system, `k3s` installs k3s, and `backup` sets up backups |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents. `CLAUDE.md` imports it |
 | `.agents/skills/` | `review-ansible-change` and `diagnose-node`. `.claude/skills/` links to them |
 | [.claude/settings.json](.claude/settings.json) | Claude Code permissions and hooks |
 | [.claude/hooks/guard_infra.py](.claude/hooks/guard_infra.py) | Stops an agent from changing the Pi or reading its credentials |
 | [examples/k8s-readonly-access/](examples/k8s-readonly-access/README.md) | A read-only cluster identity for agents |
-| [docs/](docs) | Setup, backup, upgrades, troubleshooting, decisions and a runbook template |
+| [docs/](docs) | Setup, backup, upgrades, troubleshooting and decisions |
 | [tests/](tests) | Tests for the scripts, the guard and the AI configuration |
 
 ## Develop

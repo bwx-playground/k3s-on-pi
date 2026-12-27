@@ -1,5 +1,5 @@
 ---
-# Run this with scripts/rollback.sh, which restores a backup afterwards. On its own, it leaves k3s stopped.
+# Run this with scripts/upgrade/rollback.sh, which restores a backup afterwards. On its own, it leaves k3s stopped.
 - name: Put an older k3s back
   hosts: k3s_node
   become: true

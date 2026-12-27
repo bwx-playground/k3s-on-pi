@@ -6,7 +6,7 @@
 - name: Check that there is a k3s to upgrade
   ansible.builtin.assert:
     that: k3s_unit.stat.exists
-    fail_msg: k3s is not installed. Use ./scripts/bootstrap.sh to install it.
+    fail_msg: k3s is not installed. Use ./scripts/setup/bootstrap.sh to install it.
     quiet: true
 
 - name: Check that the new version is not older
@@ -14,7 +14,7 @@
     that: k3s_version_numbers >= k3s_installed_numbers
     fail_msg: >-
       Found k3s {{ k3s_installed_version }}, and k3s_version is the older {{ k3s_version }}.
-      To go back, use ./scripts/rollback.sh with a backup from that version. Nothing was changed.
+      To go back, use ./scripts/upgrade/rollback.sh with a backup from that version. Nothing was changed.
     quiet: true
 
 # https://kubernetes.io/releases/version-skew-policy/

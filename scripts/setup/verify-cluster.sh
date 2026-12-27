@@ -5,7 +5,7 @@ set -euo pipefail
 # Creates one namespace, and deletes it at the end.
 #
 #   export KUBECONFIG=~/.kube/config-k3s-on-pi
-#   ./scripts/verify-cluster.sh
+#   ./scripts/setup/verify-cluster.sh
 
 namespace=k3s-on-pi-smoke-test
 here="$(dirname "${BASH_SOURCE[0]}")"

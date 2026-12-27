@@ -7,3 +7,14 @@ backup_r2_url: ""
 
 # Requested after each successful backup. The service behind it warns you when the requests stop.
 backup_ping_url: ""
+
+# Debian 13 has age 1.2.1, which cannot use the post-quantum keys that newer versions of age-keygen create.
+# The checksums are on https://github.com/FiloSottile/age/releases. Change them together with the version.
+backup_tools_age_version: v1.4.0
+backup_tools_age_builds:
+  aarch64:
+    name: arm64
+    sha256: 2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
+  x86_64:
+    name: amd64
+    sha256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd

@@ -13,13 +13,13 @@ set -euo pipefail
 # It cannot test what only a Pi has: the firmware reading cmdline.txt, rpi-swap, heat and the SD card.
 # It does not test the optional local DNS either, because the image has no NetworkManager.
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-# shellcheck source=tests/vm-lib.sh
-source tests/vm-lib.sh
+# shellcheck source=tests/vm/lib.sh
+source tests/vm/lib.sh
 
 nightly_playbook() {
-  ./scripts/enable-nightly-backup.sh -i tests/vm.ini -e "backup_public_key=$(age-keygen -y "${work}/key")" \
+  ./scripts/backup/enable-nightly-backup.sh -i tests/vm/vm.ini -e "backup_public_key=$(age-keygen -y "${work}/key")" \
     -e backup_r2_url=http://127.0.0.1:9000/bucket -e backup_ping_url=http://127.0.0.1:9001/ok "$@" 2>&1 | tee "${log}"
 }
 
@@ -56,7 +56,7 @@ in_vm 'set -ex
   test -z "$(sudo k3s kubectl get pods -A -o name | grep -E "traefik|svclb")"'
 
 step "The cluster runs a workload"
-tar -c -C scripts verify-cluster.sh smoke-test.yaml | in_vm 'mkdir -p /tmp/scripts && tar -x -C /tmp/scripts'
+tar -c -C scripts/setup verify-cluster.sh smoke-test.yaml | in_vm 'mkdir -p /tmp/scripts && tar -x -C /tmp/scripts'
 in_vm 'sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml /tmp/scripts/verify-cluster.sh'
 
 step "A changed setting restarts k3s, and the node comes back"
@@ -70,40 +70,40 @@ create_project
 age-keygen -o "${work}/wrong-key" 2> /dev/null
 create_workload
 before="$(in_vm systemctl show k3s -p MainPID)"
-script backup.sh "${work}/backups"
+script backup/backup.sh "${work}/backups"
 backup="$(echo "${work}"/backups/*.age)"
-script restore.sh --check "${backup}" "${work}/key"
+script backup/restore.sh --check "${backup}" "${work}/key"
 [[ "$(in_vm systemctl show k3s -p MainPID)" == "${before}" ]] || fail "the backup restarted k3s"
 
 step "The older age from Debian is refused before any work"
 in_vm 'sudo apt-get install -qq -y age > /dev/null 2>&1; sudo mv /usr/local/bin/age /usr/local/bin/age.new; age --version'
-if script backup.sh "${work}/old-age" 2> "${log}"; then fail "the older age worked with a post-quantum key"; fi
+if script backup/backup.sh "${work}/old-age" 2> "${log}"; then fail "the older age worked with a post-quantum key"; fi
 in_vm 'sudo mv /usr/local/bin/age.new /usr/local/bin/age; age --version'
 cat "${log}"
 grep -q "need age 1.3 or later" "${log}" || fail "expected an explanation"
 [[ -z "$(ls -A "${work}/old-age")" ]] || fail "a failed backup left a file behind"
 
 step "A restore that does not fit is refused"
-if script restore.sh "${backup}" "${work}/wrong-key" <<< restore; then fail "accepted the wrong key"; fi
+if script backup/restore.sh "${backup}" "${work}/wrong-key" <<< restore; then fail "accepted the wrong key"; fi
 in_vm 'sudo hostname another-pi'
-if script restore.sh "${backup}" "${work}/key" <<< restore; then fail "accepted another host"; fi
+if script backup/restore.sh "${backup}" "${work}/key" <<< restore; then fail "accepted another host"; fi
 in_vm "sudo hostname ${vm_hostname}"
 [[ "$(in_vm systemctl show k3s -p MainPID)" == "${before}" ]] || fail "a refused restore restarted k3s"
 in_vm 'test "$(sudo ls /var/lib/rancher)" = k3s' || fail "temporary files were left in /var/lib/rancher"
 
 step "Restore on the same system"
 change_workload
-script restore.sh "${backup}" "${work}/key" <<< restore
+script backup/restore.sh "${backup}" "${work}/key" <<< restore
 expect_state before secret/test-before
 
 step "Undo the restore"
-script restore.sh --undo "$(in_vm 'echo /var/lib/rancher/$(sudo ls /var/lib/rancher | grep before-restore)')" <<< restore
+script backup/restore.sh --undo "$(in_vm 'echo /var/lib/rancher/$(sudo ls /var/lib/rancher | grep before-restore)')" <<< restore
 expect_state after configmap/test-after
 
 step "Restore on a new system"
 in_vm 'sudo /usr/local/bin/k3s-uninstall.sh > /dev/null 2>&1; sudo rm -rf /etc/rancher /var/lib/rancher'
 playbook > /dev/null
-script restore.sh "${backup}" "${work}/key" <<< restore
+script backup/restore.sh "${backup}" "${work}/key" <<< restore
 expect_state before secret/test-before
 in_vm 'sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml /tmp/scripts/verify-cluster.sh'
 playbook > /dev/null
@@ -123,7 +123,7 @@ expect_changed 0
 in_vm 'systemctl is-enabled k3s-backup.timer && systemctl is-active k3s-backup.timer'
 
 step "A nightly backup is uploaded and reported"
-in_vm 'sudo k3s kubectl apply -f -' < tests/s3-stand-in.yaml
+in_vm 'sudo k3s kubectl apply -f -' < tests/vm/s3-stand-in.yaml
 kube wait --for=condition=Ready pod/s3 --timeout=180s
 in_vm 'sudo mkdir /run/monitor && sudo touch /run/monitor/ok
   sudo systemd-run -q --unit=monitor --working-directory=/run/monitor python3 -u -m http.server --bind 127.0.0.1 9001'
@@ -133,7 +133,7 @@ in_vm 'sudo systemctl start k3s-backup'
 [[ "$(pings)" == 1 ]] || fail "expected one message to the monitor"
 [[ "$(uploads | wc -l)" -eq 1 ]] || fail "expected one upload"
 kube exec s3 -c s3 -- cat "/data/bucket/$(uploads)" > "${work}/nightly.tar.gz.age"
-script restore.sh --check "${work}/nightly.tar.gz.age" "${work}/key"
+script backup/restore.sh --check "${work}/nightly.tar.gz.age" "${work}/key"
 
 step "Four days of backups leave three files"
 # A stand-in for date that is some days ahead, but only for the call that picks the file.

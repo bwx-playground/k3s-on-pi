@@ -20,8 +20,8 @@ If a request is out of scope, say so before writing anything.
   `site.yml`, `backup.sh` or `restore.sh` changes. Ask first, because it takes several minutes and 2 GB of memory.
 - `make test-vm-upgrade`: the same for an upgrade and a rollback. Run it when the `k3s` role, `upgrade.sh`,
   `rollback.sh`, `backup.sh` or `restore.sh` changes. Never at the same time as `make test-vm`. Ask first.
-- `./scripts/bootstrap.sh --check --diff`, or the same with `enable-nightly-backup.sh` or `upgrade.sh`: a dry run on
-  the Pi. Ask first.
+- `./scripts/setup/bootstrap.sh --check --diff`, or the same with `enable-nightly-backup.sh` or `upgrade.sh`: a dry run
+  on the Pi. Ask first.
 
 ## Safety rules
 

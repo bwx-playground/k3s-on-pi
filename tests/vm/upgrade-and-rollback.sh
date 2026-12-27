@@ -10,19 +10,19 @@ set -euo pipefail
 #   make test-vm-upgrade
 #   KEEP_VM=1 make test-vm-upgrade   # keep the machine afterwards, to look around in it
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-# shellcheck source=tests/vm-lib.sh
-source tests/vm-lib.sh
+# shellcheck source=tests/vm/lib.sh
+source tests/vm/lib.sh
 
 old=v1.36.2+k3s1
 patch=v1.36.8+k3s1
 minor=v1.37.4+k3s1
 
 # The checks before an upgrade. Used by expect_refusal.
-playbook() { script upgrade.sh --check "$@" 2>&1 | tee "${log}"; }
+playbook() { script upgrade/upgrade.sh --check "$@" 2>&1 | tee "${log}"; }
 # Backups go to the home folder, so use another one.
-upgrade() { HOME="${work}/home" script upgrade.sh "${work}/key" <<< "$1"; }
+upgrade() { HOME="${work}/home" script upgrade/upgrade.sh "${work}/key" <<< "$1"; }
 set_version() {
   sed -i.bak '/^k3s_version=/d' "${work}/ansible/inventory.ini"
   echo "k3s_version=$1" >> "${work}/ansible/inventory.ini"
@@ -43,7 +43,7 @@ in_vm "curl -sfL https://raw.githubusercontent.com/k3s-io/k3s/${old/+/%2B}/insta
 create_project
 in_vm "sudo install -d -m 700 /etc/k3s-backup
   echo 'user = \"test-id:test-secret\"' | sudo install -m 600 /dev/stdin /etc/k3s-backup/credentials"
-script enable-nightly-backup.sh -e backup_r2_url=http://127.0.0.1:9000/bucket -e backup_ping_url=http://127.0.0.1:9001/ok
+script backup/enable-nightly-backup.sh -e backup_r2_url=http://127.0.0.1:9000/bucket -e backup_ping_url=http://127.0.0.1:9001/ok
 create_workload
 
 step "An upgrade that would lose something is refused"
@@ -87,21 +87,21 @@ change_workload
 step "Roll back to the version and the data from before"
 backups=("${work}"/home/k3s-backups/before-upgrade-*/*.age)
 backup="${backups[${#backups[@]} - 1]}"
-script rollback.sh "${backup}" "${work}/key" <<< rollback
+script upgrade/rollback.sh "${backup}" "${work}/key" <<< rollback
 expect_version "${patch}"
 expect_state before secret/test-before
 in_vm 'systemctl is-enabled k3s'
 aside="$(in_vm 'sudo ls /var/lib/rancher | grep before-restore | tail -n 1')"
-if script restore.sh --undo "/var/lib/rancher/${aside}" <<< restore 2> "${log}"; then
+if script backup/restore.sh --undo "/var/lib/rancher/${aside}" <<< restore 2> "${log}"; then
   fail "put a newer database under an older k3s"
 fi
 grep -q "is from k3s ${minor}" "${log}" || fail "expected a message about the version"
 expect_version "${patch}"
-tar -c -C scripts verify-cluster.sh smoke-test.yaml | in_vm 'mkdir -p /tmp/scripts && tar -x -C /tmp/scripts'
+tar -c -C scripts/setup verify-cluster.sh smoke-test.yaml | in_vm 'mkdir -p /tmp/scripts && tar -x -C /tmp/scripts'
 in_vm 'sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml /tmp/scripts/verify-cluster.sh'
 
 step "The main playbook accepts this k3s now"
 set_version "${patch}"
-script bootstrap.sh --check -e pi_os_cmdline_path=/proc/cmdline
+script setup/bootstrap.sh --check -e pi_os_cmdline_path=/proc/cmdline
 
 step "All tests passed"

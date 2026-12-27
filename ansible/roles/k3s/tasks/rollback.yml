@@ -17,7 +17,7 @@
   register: k3s_installed
   changed_when: false
 
-# For scripts/on-pi/restore.sh. If an earlier rollback stopped halfway, its note is the right one.
+# For scripts/backup/on-pi/restore.sh. If an earlier rollback stopped halfway, its note is the right one.
 - name: Note which version the current data is from
   ansible.builtin.copy:
     content: "{{ k3s_installed_version }}\n"
@@ -31,7 +31,7 @@
   ansible.builtin.command: /usr/local/bin/k3s-killall.sh
   changed_when: true
 
-# An older k3s must not open the newer database, not even after a reboot. scripts/restore.sh starts it again.
+# An older k3s must not open the newer database, not even after a reboot. scripts/backup/restore.sh starts it again.
 - name: Install the older k3s, but do not start it
   ansible.builtin.import_tasks: install.yml
   vars:

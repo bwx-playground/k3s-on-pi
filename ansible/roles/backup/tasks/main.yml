@@ -8,6 +8,9 @@
     fail_msg: Set backup_public_key, backup_r2_url and backup_ping_url in the inventory. See docs/BACKUP.md.
     quiet: true
 
+- name: Install the tools that backups need
+  ansible.builtin.import_tasks: tools.yml
+
 - name: Create the folder for the settings
   ansible.builtin.file:
     path: /etc/k3s-backup
@@ -42,7 +45,7 @@
 
 - name: Install the scripts
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../scripts/on-pi/{{ item }}"
+    src: "{{ playbook_dir }}/../scripts/backup/on-pi/{{ item }}"
     dest: "/usr/local/lib/k3s-backup/{{ item }}"
     owner: root
     group: root
