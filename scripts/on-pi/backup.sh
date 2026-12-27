@@ -14,8 +14,11 @@ main() {
   local public_key="$1" tool used free status attempt version volumes=()
 
   for tool in age sqlite3; do
-    command -v "${tool}" > /dev/null || die "${tool} is missing on the Pi. Install both: sudo apt install age sqlite3"
+    command -v "${tool}" > /dev/null || die "${tool} is missing on the Pi. See docs/BACKUP.md for how to install it."
   done
+  # Before any other work: an older age does not know the newer kind of key.
+  age -r "${public_key}" < /dev/null > /dev/null || die "age $(age --version) on the Pi cannot use this public key." \
+    "Post-quantum keys, which start with age1pq1, need age 1.3 or later. See docs/BACKUP.md."
   [[ -f "${data}/server/db/state.db" ]] || die "there is no k3s with a SQLite database on this machine"
   [[ -d "${data}/storage" ]] && volumes=(-C "${data}" storage)
 

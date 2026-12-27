@@ -1,0 +1,17 @@
+# Managed by Ansible (k3s-on-pi).
+[Unit]
+Description=Upload an encrypted k3s backup
+Wants=network-online.target
+After=network-online.target time-sync.target k3s.service
+# Up to four attempts, for example when the internet is down for a while.
+StartLimitIntervalSec=6h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/k3s-backup/nightly.sh
+Restart=on-failure
+RestartSec=15min
+TimeoutStartSec=1h
+Nice=19
+IOSchedulingClass=idle

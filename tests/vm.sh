@@ -4,7 +4,8 @@
 
 set -euo pipefail
 
-# Runs the playbook, a backup and a restore on a temporary Debian 13 virtual machine, then deletes the machine. Needs Lima and age.
+# Runs the playbooks, a backup and a restore on a temporary Debian 13 virtual machine, then deletes the machine.
+# Needs Lima, and age 1.4 or later.
 #
 #   make test-vm
 #   KEEP_VM=1 make test-vm   # keep the machine afterwards, to look around in it
@@ -25,6 +26,10 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 # The machine reboots during the test, so do not reuse Lima's own connection to it.
 in_vm() { ssh -F "${config}" -o ControlPath=none "lima-${vm}" "$@"; }
 playbook() { ./scripts/bootstrap.sh -i tests/vm.ini "$@" 2>&1 | tee "${log}"; }
+nightly_playbook() {
+  ./scripts/enable-nightly-backup.sh -i tests/vm.ini -e "backup_public_key=$(age-keygen -y "${work}/key")" \
+    -e backup_r2_url=http://127.0.0.1:9000/bucket -e backup_ping_url=http://127.0.0.1:9001/ok "$@" 2>&1 | tee "${log}"
+}
 
 expect_changed() {
   grep -qE "changed=$1 " "${log}" || fail "expected changed=$1"
@@ -147,8 +152,17 @@ expect_state before secret/test-before
 before="$(in_vm systemctl show k3s -p MainPID)"
 script backup.sh "${work}/backups"
 backup="$(echo "${work}"/backups/*.age)"
+grep -q '^backup_public_key=age1pq1' "${work}/ansible/inventory.ini" || fail "this needs age 1.4 or later on this computer"
 script restore.sh --check "${backup}" "${work}/key"
 [[ "$(in_vm systemctl show k3s -p MainPID)" == "${before}" ]] || fail "the backup restarted k3s"
+
+step "The older age from Debian is refused before any work"
+in_vm 'sudo apt-get install -qq -y age > /dev/null 2>&1; sudo mv /usr/local/bin/age /usr/local/bin/age.new; age --version'
+if script backup.sh "${work}/old-age" 2> "${log}"; then fail "the older age worked with a post-quantum key"; fi
+in_vm 'sudo mv /usr/local/bin/age.new /usr/local/bin/age; age --version'
+cat "${log}"
+grep -q "need age 1.3 or later" "${log}" || fail "expected an explanation"
+[[ -z "$(ls -A "${work}/old-age")" ]] || fail "a failed backup left a file behind"
 
 step "A restore that does not fit is refused"
 if script restore.sh "${backup}" "${work}/wrong-key" <<< restore; then fail "accepted the wrong key"; fi
@@ -178,6 +192,58 @@ expect_state before secret/test-before
 in_vm 'sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml /tmp/scripts/verify-cluster.sh'
 playbook > /dev/null
 expect_changed 0
+
+step "Nightly backups need credentials on the Pi"
+nightly_playbook --check
+if nightly_playbook; then fail "accepted missing credentials"; fi
+grep -q "Create /etc/k3s-backup/credentials" "${log}" || fail "expected a message about the credentials"
+in_vm 'test ! -e /etc/systemd/system/k3s-backup.timer' || fail "the timer is on without credentials"
+
+step "Turn on nightly backups"
+in_vm "echo 'user = \"test-id:test-secret\"' | sudo install -m 600 /dev/stdin /etc/k3s-backup/credentials"
+nightly_playbook
+nightly_playbook
+expect_changed 0
+in_vm 'systemctl is-enabled k3s-backup.timer && systemctl is-active k3s-backup.timer'
+
+step "A nightly backup is uploaded and reported"
+in_vm 'sudo k3s kubectl apply -f -' < tests/s3-stand-in.yaml
+kube wait --for=condition=Ready pod/s3 --timeout=180s
+in_vm 'sudo mkdir /run/monitor && sudo touch /run/monitor/ok
+  sudo systemd-run -q --unit=monitor --working-directory=/run/monitor python3 -u -m http.server --bind 127.0.0.1 9001'
+pings() { in_vm 'sudo journalctl -u monitor -o cat | grep -c "GET /ok" || true'; }
+uploads() { kube exec s3 -c s3 -- ls /data/bucket; }
+in_vm 'sudo systemctl start k3s-backup'
+[[ "$(pings)" == 1 ]] || fail "expected one message to the monitor"
+[[ "$(uploads | wc -l)" -eq 1 ]] || fail "expected one upload"
+kube exec s3 -c s3 -- cat "/data/bucket/$(uploads)" > "${work}/nightly.tar.gz.age"
+script restore.sh --check "${work}/nightly.tar.gz.age" "${work}/key"
+
+step "Four days of backups leave three files"
+# A stand-in for date that is some days ahead, but only for the call that picks the file.
+in_vm 'sudo mkdir /opt/later && sudo install -m 755 /dev/stdin /opt/later/date' << 'EOF'
+#!/bin/sh
+if [ "$1" = +%F ]; then exec /usr/bin/date -d "${LATER}" +%F; fi
+exec /usr/bin/date "$@"
+EOF
+first="$(uploads)"
+checksum() { kube exec s3 -c s3 -- md5sum "/data/bucket/${first}"; }
+before="$(checksum)"
+for later in 1 2; do
+  in_vm "sudo env LATER='${later} days' PATH=/opt/later:/usr/local/bin:/usr/sbin:/usr/bin /usr/local/lib/k3s-backup/nightly.sh"
+done
+[[ "$(uploads | wc -l)" -eq 3 && "$(checksum)" == "${before}" ]] || fail "expected three files, and the first one unchanged"
+in_vm "sudo env LATER='3 days' PATH=/opt/later:/usr/local/bin:/usr/sbin:/usr/bin /usr/local/lib/k3s-backup/nightly.sh"
+[[ "$(uploads | wc -l)" -eq 3 && "$(checksum)" != "${before}" ]] || fail "expected the fourth backup to replace the first"
+
+step "A failed upload is not reported as a success, and is tried again"
+in_vm "echo 'user = \"test-id:wrong\"' | sudo install -m 600 /dev/stdin /etc/k3s-backup/credentials"
+before="$(pings)"
+if in_vm 'sudo systemctl start k3s-backup'; then fail "the upload worked with a wrong secret"; fi
+[[ "$(pings)" == "${before}" ]] || fail "a failed backup was reported as a success"
+[[ "$(in_vm systemctl show k3s-backup -p SubState --value)" == auto-restart ]] || fail "no new attempt is planned"
+in_vm 'sudo journalctl -u k3s-backup -o cat -n 4; sudo systemctl disable --now k3s-backup.timer; sudo systemctl stop k3s-backup
+  if sudo ls /var/lib/rancher | grep -E "nightly|k3s-backup"; then exit 1; fi' || fail "temporary files were left behind"
 
 step "Another version is refused"
 expect_refusal "does not upgrade k3s" -e k3s_version=v1.36.1+k3s1

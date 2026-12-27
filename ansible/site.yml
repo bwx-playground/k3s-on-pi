@@ -9,4 +9,5 @@
         tasks_from: preflight
   roles:
     - role: pi_os
+    - role: backup_tools
     - role: k3s

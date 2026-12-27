@@ -45,6 +45,7 @@ DENIED = [
     "cd ansible && ANSIBLE_CONFIG=ansible.cfg ansible-playbook site.yml",
     "./scripts/bootstrap.sh",
     "bash scripts/bootstrap.sh",
+    "./scripts/enable-nightly-backup.sh",
     "ansible k3s_node -b -a reboot",
     "ansible k3s_node -m ansible.builtin.setup",
     # Reboot, stop k3s or delete data over SSH
@@ -71,6 +72,7 @@ DENIED = [
     "ssh pi 'sudo cat /var/lib/rancher/k3s/server/token'",
     "ssh pi 'sudo grep . /var/lib/rancher/k3s/server/node-token'",
     "ssh pi 'sudo cat /etc/rancher/k3s/k3s.yaml'",
+    "ssh pi 'sudo cat /etc/k3s-backup/credentials'",
     "scp pi:/etc/rancher/k3s/k3s.yaml .",
 ]
 
@@ -95,6 +97,8 @@ ASKED = [
     "ansible-playbook --check ansible/site.yml",
     "ansible-playbook -CD ansible/site.yml",
     "./scripts/bootstrap.sh --check",
+    "./scripts/enable-nightly-backup.sh --check --diff",
+    "ssh pi 'journalctl -u k3s-backup'",
     "ssh pi",
     "ssh pi 'uptime; free -h; df -h'",
     "ssh pi 'systemctl show k3s -p NRestarts'",

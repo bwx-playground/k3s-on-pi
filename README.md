@@ -36,11 +36,12 @@ Something wrong? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 | Path | Purpose |
 | - | - |
-| [ansible/](ansible/site.yml) | The playbook. Role `pi_os` prepares the system, and role `k3s` installs k3s |
+| [ansible/](ansible/site.yml) | The playbook. Role `pi_os` prepares the system, and role `k3s` installs k3s. [backup.yml](ansible/backup.yml) sets up nightly backups |
 | [scripts/bootstrap.sh](scripts/bootstrap.sh) | Runs the playbook |
 | [scripts/get-kubeconfig.sh](scripts/get-kubeconfig.sh) | Copies the admin kubeconfig to your computer |
 | [scripts/verify-cluster.sh](scripts/verify-cluster.sh) | Checks that the cluster can run and reach a service |
 | [scripts/backup.sh](scripts/backup.sh) | Saves an encrypted backup on your computer |
+| [scripts/enable-nightly-backup.sh](scripts/enable-nightly-backup.sh) | Makes the Pi upload a backup to Cloudflare R2 every night |
 | [scripts/restore.sh](scripts/restore.sh) | **Replaces the cluster** with a backup, or undoes that |
 | [scripts/teardown.sh](scripts/teardown.sh) | Uninstalls k3s and **deletes the cluster** |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents. `CLAUDE.md` imports it |
@@ -68,9 +69,10 @@ make test-vm
 ```
 
 This creates a Debian 13 virtual machine with 2 CPUs, 2 GB of memory and a disk of up to 10 GB, and deletes it at the
-end. It took about 13 minutes on an M4 Mac. It tests the install, a second run, a changed setting, the smoke test, a
-backup, a restore on the same and on a new system, and that an unexpected k3s is left alone. It cannot test the Pi's
-firmware, `rpi-swap`, heat or the SD card, and it leaves out the optional local DNS.
+end. It took about 17 minutes on an M4 Mac. It tests the install, a second run, a changed setting, the smoke test, a
+backup, a restore on the same and on a new system, nightly backups to a stand-in for R2, and that an unexpected k3s is
+left alone. It cannot test the Pi's firmware, `rpi-swap`, heat or the SD card, and it leaves out the optional local
+DNS.
 
 ## Working with an AI agent
 

@@ -1,0 +1,51 @@
+# Stands in for Cloudflare R2 in tests/vm.sh. It checks signatures and checksums, but has no bucket lock.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s3
+  namespace: backup-test
+spec:
+  hostNetwork: true
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  initContainers:
+    - name: bucket
+      image: &image rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+      command: [mkdir, /data/bucket]
+      resources: &resources
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+      securityContext: &security
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      volumeMounts: &mounts
+        - name: data
+          mountPath: /data
+        - name: tmp
+          mountPath: /tmp
+  containers:
+    - name: s3
+      image: *image
+      args: [serve, s3, /data, --addr=127.0.0.1:9000, "--auth-key=test-id,test-secret", --cache-dir=/tmp]
+      readinessProbe:
+        tcpSocket:
+          host: 127.0.0.1
+          port: 9000
+      resources: *resources
+      securityContext: *security
+      volumeMounts: *mounts
+  volumes:
+    - name: data
+      emptyDir: {}
+    - name: tmp
+      emptyDir: {}

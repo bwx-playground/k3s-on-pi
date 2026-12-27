@@ -16,6 +16,10 @@ pi_ssh_key=~/.ssh/CHANGEME
 # Optional: the public key that encrypts backups. docs/BACKUP.md shows how to create it. Never put the private key here.
 #backup_public_key=age1CHANGEME
 
+# Optional: where nightly backups go, and which address to call after each one. docs/BACKUP.md explains both.
+#backup_r2_url=https://CHANGEME.r2.cloudflarestorage.com/CHANGEME
+#backup_ping_url=https://hc-ping.com/CHANGEME
+
 # Optional: resolve every name under a private domain to one address, on the Pi itself. Needed when the
 # Pi pulls images from a registry that only exists on your network. Set both or neither.
 #pi_os_local_domain=home.example.com

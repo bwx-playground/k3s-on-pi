@@ -1,0 +1,9 @@
+---
+# The public key of the key pair that can open the backups. Starts with age1.
+backup_public_key: ""
+
+# https://<account id>.r2.cloudflarestorage.com/<bucket>
+backup_r2_url: ""
+
+# Requested after each successful backup. The service behind it warns you when the requests stop.
+backup_ping_url: ""

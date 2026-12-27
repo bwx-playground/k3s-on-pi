@@ -1,0 +1,80 @@
+---
+- name: Check that the backup settings are complete
+  ansible.builtin.assert:
+    that:
+      - backup_public_key is match('age1[0-9a-z]+$')
+      - backup_r2_url is match('https?://[^/]+/[^/]+')
+      - backup_ping_url is match('https?://')
+    fail_msg: Set backup_public_key, backup_r2_url and backup_ping_url in the inventory. See docs/BACKUP.md.
+    quiet: true
+
+- name: Create the folder for the settings
+  ansible.builtin.file:
+    path: /etc/k3s-backup
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# A person creates this file on the Pi, so that the token never passes through this repository or an AI agent.
+- name: Look for the R2 credentials
+  ansible.builtin.stat:
+    path: /etc/k3s-backup/credentials
+  register: backup_credentials
+
+- name: Check that the R2 credentials are there and private
+  ansible.builtin.assert:
+    that:
+      - backup_credentials.stat.exists
+      - backup_credentials.stat.mode == '0600'
+      - backup_credentials.stat.pw_name == 'root'
+    fail_msg: Create /etc/k3s-backup/credentials on the Pi first, readable by root only. See docs/BACKUP.md.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Create the folder for the scripts
+  ansible.builtin.file:
+    path: /usr/local/lib/k3s-backup
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the scripts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../scripts/on-pi/{{ item }}"
+    dest: "/usr/local/lib/k3s-backup/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - backup.sh
+    - nightly.sh
+
+- name: Write the settings
+  ansible.builtin.template:
+    src: settings.j2
+    dest: /etc/k3s-backup/settings
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install the service and its timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - k3s-backup.service
+    - k3s-backup.timer
+  notify: Restart the backup timer
+
+- name: Turn on the timer
+  ansible.builtin.systemd_service:
+    name: k3s-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
