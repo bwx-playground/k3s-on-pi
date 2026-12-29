@@ -5,7 +5,7 @@
 
 ## Context
 
-The AI configuration comes from the `ai-project-structure` template. It should work with more than one AI tool, stay
+The AI configuration comes from the `agent-ready-template` repository. It should work with more than one AI tool, stay
 small enough to understand, and be safe to use near a real cluster. The daily tool is Claude Code in VS Code, so only
 that tool gets its own enforcement.
 
