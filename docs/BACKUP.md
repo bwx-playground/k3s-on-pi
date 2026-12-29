@@ -62,8 +62,8 @@ The Pi can upload a backup to Cloudflare R2 every night, around 03:00. It keeps 
 oldest one each time. If the job stops working, the last three copies stay. You can go back three days at most, so
 also make a backup on your computer before a risky change.
 
-> The upload to R2 and the call to the monitor work on a real Pi 4, started by hand. The timer and the bucket lock have
-> not been confirmed there yet.
+> The nightly timer, the upload to R2 and the call to the monitor work on a real Pi 4. The bucket lock has not been
+> confirmed there yet.
 
 **In the Cloudflare dashboard, under R2:**
 
