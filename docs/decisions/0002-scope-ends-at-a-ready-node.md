@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-26
 **Status:** proposed
+**Update:** the repository called `k3s-raspi` below is now `k3s-platform`.
 
 ## Context
 
