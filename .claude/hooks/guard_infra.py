@@ -19,10 +19,10 @@ import posixpath
 import re
 import shlex
 import sys
+from typing import NamedTuple
 
 DENY, ASK = "deny", "ask"
 
-MENTIONS_TOOL = re.compile(r"\b(kubectl|k3s|ansible|ssh)\b")
 SHELLS = {"sh", "bash", "zsh", "dash", "eval", "ssh"}
 # These print or search text, so a tool name in their arguments is not a command.
 TEXT_ONLY = {"echo", "printf", "grep", "rg", "git", "gh", "man", "which", "type", "last"}
@@ -39,14 +39,93 @@ VALUE_FLAGS = {
     "-n", "--namespace", "--context", "--cluster", "--user", "--kubeconfig", "-s",
     "--server", "--token", "--as", "--as-group", "--request-timeout",
     "-o", "--output", "-l", "--selector", "-c", "--container", "-f", "--filename",
+    "--region", "--profile", "--project", "--working-dir", "--environment",
 }
 IDENTITY_FLAGS = {
     "--kubeconfig", "--context", "--cluster", "--user", "--token",
     "--as", "--as-group", "--server", "-s",
 }
+CLOUD_IDENTITY_FLAGS = {"--profile", "--account", "--impersonate-service-account"}
+IDENTITY_VARIABLES = ("KUBECONFIG=", "AWS_PROFILE=")
+
+
+class Cli(NamedTuple):
+    """Patterns for one tool, matched against its subcommands, then its flags."""
+
+    destroys: str
+    reveals: str
+    reads: str
+
+
+NEVER = r"(?!)"
+# To cover another tool, add a row here and its cases to tests/test_guard_infra.py.
+CLIS = {
+    "aws": Cli(
+        destroys=r"\S+ (delete|terminate|purge)-\S+|s3 (rb|rm)",
+        reveals=r"secretsmanager (batch-)?get-secret-value|ssm get-param.* --with-decryption"
+        r"|ecr get-login-password|eks get-token|sts (get-session-token|assume-role\S*)"
+        r"|configure (get|export-credentials)|ec2 get-password-data",
+        reads=r"\S+ (describe|list|get|head|lookup|filter|search|batch-get)-\S+|s3 ls"
+        r"|logs tail|\S+ wait|(\S+ )*help|--version",
+    ),
+    "gcloud": Cli(
+        destroys=r"(\S+ )*delete|storage rm",
+        reveals=r"secrets versions access|auth (application-default )?print-\S+-token",
+        reads=r"([a-z-]+ )+(list|describe|read|get-iam-policy)|info|version|help",
+    ),
+    "az": Cli(
+        destroys=r"(\S+ )*(delete|delete-batch|purge)",
+        reveals=r"keyvault secret (show|download)|account get-access-token"
+        r"|(\S+ )*(keys? list|list-keys|show-connection-string)|aks get-credentials",
+        reads=r"([a-z-]+ )+(list|show)|version|help",
+    ),
+    "pulumi": Cli(
+        destroys=r"destroy|stack rm|state delete|(up|update) (.* )?(--yes|-y|--skip-preview)",
+        reveals=r"(.* )?--show-secrets|env open",
+        reads=r"preview|stack ls|about|whoami|logs|version|help",
+    ),
+    "argocd": Cli(
+        destroys=r"(\S+ )*(delete|delete-resource|rm)",
+        reveals=r"account generate-token|admin initial-password",
+        reads=r"app (get|list|diff|history|logs|manifests|resources|wait)"
+        r"|(account|appset|cluster|proj|repo) (get|list)|version|help",
+    ),
+    "flux": Cli(
+        destroys=r"delete|uninstall",
+        reveals=NEVER,
+        reads=r"get|logs|events|check|diff|tree|trace|stats|version|help",
+    ),
+    "vault": Cli(
+        destroys=r"delete|kv (metadata )?(delete|destroy)|(auth|secrets) disable"
+        r"|(lease|token) revoke|operator seal",
+        reveals=r"read|kv get|print token|token create|unwrap"
+        r"|operator (init|unseal|generate-root|rekey)",
+        reads=r"status|(kv )?list|(audit|auth|policy|secrets) list|policy read|version|help",
+    ),
+    "sops": Cli(
+        destroys=NEVER,
+        reveals=r"(.* )?(-d|--decrypt|decrypt|edit|exec-env|exec-file)",
+        reads=r"(.* )?--version|filestatus",
+    ),
+    "ansible-vault": Cli(destroys=NEVER, reveals=r"view|decrypt|edit", reads=r"--help"),
+    "docker-compose": Cli(
+        destroys=r"(\S+ )*down (.* )?(-v|--volumes)", reveals=NEVER, reads=r".*"
+    ),
+    "docker": Cli(
+        destroys=r"volume (rm|remove|prune)|system prune (.* )?--volumes"
+        r"|compose (\S+ )*down (.* )?(-v|--volumes)",
+        reveals=NEVER,
+        reads=r"(?!(rm|rmi|push|(image|container|network) rm|(\S+ )?prune)( |$)).*",
+    ),
+}
+CLIS["podman"] = CLIS["docker"]
+MENTIONS_TOOL = re.compile(rf"\b({'|'.join([*CLIS, 'kubectl', 'k3s', 'ansible', 'ssh'])})\b")
 
 # Words that may come before a program without being the program.
-WRAPPERS = {"sudo", "env", "nohup", "time", "timeout", "exec", "source", "."} | SHELLS
+WRAPPERS = SHELLS | {
+    "sudo", "env", "xargs", "time", "timeout", "nohup", "exec", "command", "watch", "source", ".",
+    "if", "then", "else", "do", "while", "until", "!", "{",
+}
 
 # Playbook options that only read local files, and never connect to a host.
 PLAYBOOK_READS = {
@@ -136,6 +215,24 @@ def check_kubectl(args):
     return ASK, f"kubectl {verb} is not on the read-only list"
 
 
+def check_cli(name, args):
+    cli = CLIS[name]
+    line = " ".join(positionals(args) + [arg for arg in args if arg.startswith("-")])
+
+    def matches(pattern):
+        return re.match(rf"({pattern})( |$)", line, flags=re.DOTALL)
+
+    if matches(cli.destroys):
+        return DENY, f"this {name} command removes something"
+    if matches(cli.reveals):
+        return DENY, f"this {name} command prints or issues a secret"
+    if has_flag(args, *CLOUD_IDENTITY_FLAGS):
+        return ASK, "this selects a different account or identity"
+    if not args or matches(cli.reads):
+        return None
+    return ASK, f"this {name} command is not on the read-only list"
+
+
 def is_executed(words, index):
     """True if the word at index is the program being run, not an argument to another one."""
     before = [word for word in words[:index] if not ASSIGNMENT.match(word)]
@@ -210,11 +307,12 @@ def check_words(words, on_node):
             yield check_command("".join(inner), on_node)
 
     names = [word.rsplit("/", 1)[-1] for word in words]
-    first = next((n for w, n in zip(words, names) if not ASSIGNMENT.match(w)), "")
+    start = next((i for i, w in enumerate(words) if not ASSIGNMENT.match(w)), 0)
+    first = names[start]
     if first in TEXT_ONLY:
         return
-    if any(word.startswith("KUBECONFIG=") for word in words):
-        yield ASK, "this selects a different kubeconfig"
+    if any(word.startswith(IDENTITY_VARIABLES) for word in words):
+        yield ASK, "this selects a different cluster, account or identity"
 
     for index, name in enumerate(names):
         rest = words[index + 1 :]
@@ -241,6 +339,11 @@ def check_words(words, on_node):
             for word in rest:
                 if any(c.isspace() for c in word):
                     yield check_command(word, on_node)
+        elif name in CLIS:
+            # Names such as "vault" are also folders, so check only where a command can be.
+            before = words[index - 1] if index else ""
+            if index == start or first in WRAPPERS or before in {"--", "-exec"}:
+                yield check_cli(name, rest)
         elif name == "kubectl":
             yield check_kubectl(rest)
             return

@@ -9,11 +9,17 @@ inventory.ini
 backups/
 
 # Credentials and state
-.env
-.env.local
+*.env
+.env.*
+!.env.example
+*.pem
+*.key
 .kube/
+kubeconfig
 *.tfstate
 *.tfstate.*
+*.tfplan
+tfplan
 .terraform/
 
 __pycache__/
