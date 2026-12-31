@@ -23,6 +23,8 @@ from typing import NamedTuple
 
 DENY, ASK = "deny", "ask"
 
+# These use real tokens (see the k3s-iac README), so only a person runs them.
+TOKEN_COMMANDS = {"tofu-k3s", "k3s-iac-tokens"}
 SHELLS = {"sh", "bash", "zsh", "dash", "eval", "ssh"}
 # These print or search text, so a tool name in their arguments is not a command.
 TEXT_ONLY = {"echo", "printf", "grep", "rg", "git", "gh", "man", "which", "type", "last"}
@@ -107,6 +109,11 @@ CLIS = {
         reveals=r"(.* )?(-d|--decrypt|decrypt|edit|exec-env|exec-file)",
         reads=r"(.* )?--version|filestatus",
     ),
+    "security": Cli(  # the macOS Keychain
+        destroys=r"delete-\S+",
+        reveals=r"find-(generic|internet)-password|dump-keychain|export|-[ip]",
+        reads=r"find-(certificate|identity)|list-keychains|show-keychain-info|verify-cert|help",
+    ),
     "ansible-vault": Cli(destroys=NEVER, reveals=r"view|decrypt|edit", reads=r"--help"),
     "docker-compose": Cli(
         destroys=r"(\S+ )*down (.* )?(-v|--volumes)", reveals=NEVER, reads=r".*"
@@ -119,7 +126,7 @@ CLIS = {
     ),
 }
 CLIS["podman"] = CLIS["docker"]
-MENTIONS_TOOL = re.compile(rf"\b({'|'.join([*CLIS, 'kubectl', 'k3s', 'ansible', 'ssh'])})\b")
+MENTIONS_TOOL = re.compile(rf"\b({'|'.join([*CLIS, *TOKEN_COMMANDS, 'kubectl', 'k3s', 'ansible', 'ssh'])})\b")
 
 # Words that may come before a program without being the program.
 WRAPPERS = SHELLS | {
@@ -339,11 +346,14 @@ def check_words(words, on_node):
             for word in rest:
                 if any(c.isspace() for c in word):
                     yield check_command(word, on_node)
-        elif name in CLIS:
+        elif name in CLIS or name in TOKEN_COMMANDS:
             # Names such as "vault" are also folders, so check only where a command can be.
             before = words[index - 1] if index else ""
             if index == start or first in WRAPPERS or before in {"--", "-exec"}:
-                yield check_cli(name, rest)
+                if name in TOKEN_COMMANDS:
+                    yield DENY, f"{name} uses the real tokens"
+                else:
+                    yield check_cli(name, rest)
         elif name == "kubectl":
             yield check_kubectl(rest)
             return
