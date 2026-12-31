@@ -101,6 +101,21 @@ DENIED = [
     "docker-compose -f dev.yaml down -v",
     "gcloud storage rm -r gs://bucket",
     "az storage blob delete-batch -s container",
+    "tofu-k3s plan",
+    "tofu-k3s apply",
+    "tofu-k3s",
+    "cd argocd-apps && tofu-k3s destroy",
+    "zsh -ic 'tofu-k3s plan'",
+    "zsh -ic tofu-k3s",
+    "k3s-iac-tokens",
+    "echo x | k3s-iac-tokens",
+    "security find-generic-password -a k3s-iac -s TF_VAR_argocd_auth_token -w",
+    "/usr/bin/security find-internet-password -s github.com -g",
+    'x="$(security find-generic-password -s y -w)"',
+    "security -i",
+    "security dump-keychain -d",
+    "security export -k login.keychain -t all",
+    "security delete-generic-password -a k3s-iac",
 ]
 
 ASKED = [
@@ -147,6 +162,8 @@ ASKED = [
     "docker push example.com/web:1.0.0",
     "docker system prune",
     "vault kv get 'unterminated",
+    "security unlock-keychain",
+    "security add-generic-password -a me -s test -w x",
 ]
 
 PASSED = [
@@ -197,6 +214,11 @@ PASSED = [
     "ls manifests/vault manifests/argocd",
     "cd vault",
     "cat docker/README.md",
+    "whence -w tofu-k3s",
+    "grep -n tofu-k3s README.md",
+    "security find-identity -v",
+    "ls docs/security",
+    "cd security",
 ]
 
 # Real bypasses, kept as tests so nobody mistakes the hook for a boundary.
@@ -207,6 +229,7 @@ KNOWN_GAPS = [
     "p=ansible-playbook; $p ansible/site.yml",
     "find ansible -name site.yml -exec ansible-playbook {} +",
     "cat ansible/inventory.ini",
+    "c=tofu-k3s; $c plan",
 ]
 
 
